@@ -27,6 +27,10 @@ jobs:
           sed -i -E "s#^( *apiKey = )prefs\[.*#\1\"$KEY\",#" $D/MDBListSettingsDataStore.kt
           grep -q 'language = "ar"' $D/TmdbSettingsDataStore.kt || { echo "::error::arabic not set"; exit 1; }
           grep -qF "apiKey = \"$KEY\"" $D/MDBListSettingsDataStore.kt || { echo "::error::mdblist key not set"; exit 1; }
+          # Enable email/password login with self-hosted Supabase instead of Nuvio QR login
+          sed -i 's/get() = serverConfiguration\.isCustom && serverConfiguration\.capabilities\.emailPasswordAuth/get() = true/' app/src/main/java/com/nuvio/tv/ui/screens/account/AccountViewModel.kt
+          sed -i -e 's/emailPasswordAuth = false,/emailPasswordAuth = true,/' -e 's/tvLogin = true,/tvLogin = false,/' $D/ServerConfigurationStore.kt
+          grep -q 'get() = true' app/src/main/java/com/nuvio/tv/ui/screens/account/AccountViewModel.kt || { echo "::error::email login not enabled"; exit 1; }
           # Force RoiTopBar ON even if old preferences were saved on the TV
           sed -i 's/val modernSidebarEnabled = mainUiPrefs\.modernSidebarEnabled/val modernSidebarEnabled = true/' app/src/main/java/com/nuvio/tv/MainActivity.kt
           sed -i 's/prefs\[modernSidebarEnabledKey\] ?: prefs\[legacyModernSidebarEnabledKey\] ?: false/true/' $D/LayoutPreferenceDataStore.kt
