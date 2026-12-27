@@ -14,6 +14,8 @@ jobs:
       - env:
           KEY: ${{ secrets.MDBLIST_KEY }}
           TKEY: ${{ secrets.TMDB_API_KEY }}
+          SB_URL: ${{ secrets.NUVIO_SUPABASE_URL }}
+          SB_KEY: ${{ secrets.NUVIO_SUPABASE_ANON_KEY }}
         run: |
           [ -n "$KEY" ] || { echo "::error::MDBLIST_KEY missing"; exit 1; }
           [ -n "$TKEY" ] || { echo "::error::TMDB_API_KEY missing"; exit 1; }
@@ -133,6 +135,8 @@ jobs:
           sed -i 's/^\( *\)val visibleSections = visibleCategories\.map/\1val visibleCategories = roiCategories.filter { it.name !in setOf("INTEGRATION", "CONNECTED_SERVICES", "TRACKING", "TRAKT", "ADVANCED") }\n&/' $U/SettingsScreen.kt
           grep -q 'roiCategories.filter' $U/SettingsScreen.kt || { echo "::error::settings not changed"; exit 1; }
           echo "TMDB_API_KEY=$TKEY" >> local.properties
+          [ -n "$SB_URL" ] && echo "NUVIO_SUPABASE_URL=$SB_URL" >> local.properties
+          [ -n "$SB_KEY" ] && echo "NUVIO_SUPABASE_ANON_KEY=$SB_KEY" >> local.properties
       - run: |
           M='maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
           find . -name '*.gradle*' -type f -exec sed -i "s#mavenCentral()#$M#g" {} +
