@@ -1,11 +1,9 @@
 package com.nuvio.tv.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -14,7 +12,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,37 +30,25 @@ fun BrandWordmark(
     alpha: Float = 1f,
     drawableOverride: Int? = null
 ) {
-    Row(
+    // Exact square Roi badge matching IMG_4445.png (no TV text, no RTL flip)
+    Box(
         modifier = modifier
             .alpha(alpha)
-            .wrapContentSize(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .background(
-                    color = RoiLavender,
-                    shape = RoundedCornerShape(10.dp)
-                )
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "Roi",
-                color = RoiViolet,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.ExtraBold,
-                fontStyle = FontStyle.Italic,
-                fontFamily = FontFamily.Serif
+            .size(38.dp)
+            .background(
+                color = RoiLavender,
+                shape = RoundedCornerShape(8.dp)
             )
-        }
+            .padding(2.dp),
+        contentAlignment = Alignment.Center
+    ) {
         Text(
-            text = "TV",
-            color = Color.White,
-            fontSize = 18.sp,
+            text = "Roi",
+            color = RoiViolet,
+            fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 1.sp
+            fontFamily = FontFamily.Serif,
+            maxLines = 1
         )
     }
 }
