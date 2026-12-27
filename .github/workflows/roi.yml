@@ -25,6 +25,10 @@ jobs:
           sed -i -E "s#^( *apiKey = )prefs\[.*#\1\"$KEY\",#" $D/MDBListSettingsDataStore.kt
           grep -q 'language = "ar"' $D/TmdbSettingsDataStore.kt || { echo "::error::arabic not set"; exit 1; }
           grep -qF "apiKey = \"$KEY\"" $D/MDBListSettingsDataStore.kt || { echo "::error::mdblist key not set"; exit 1; }
+          # Force RoiTopBar ON even if old preferences were saved on the TV
+          sed -i 's/val modernSidebarEnabled = mainUiPrefs\.modernSidebarEnabled/val modernSidebarEnabled = true/' app/src/main/java/com/nuvio/tv/MainActivity.kt
+          sed -i 's/prefs\[modernSidebarEnabledKey\] ?: prefs\[legacyModernSidebarEnabledKey\] ?: false/true/' $D/LayoutPreferenceDataStore.kt
+          grep -q 'val modernSidebarEnabled = true' app/src/main/java/com/nuvio/tv/MainActivity.kt || { echo "::error::modernSidebarEnabled not forced"; exit 1; }
           sed -i 's/AppTheme\.WHITE -> White/AppTheme.WHITE -> Violet/' app/src/main/java/com/nuvio/tv/ui/theme/ThemeColors.kt
           sed -i 's/sidebar = RoundedCornerShape(30\.dp)/sidebar = RoundedCornerShape(16.dp)/' app/src/main/java/com/nuvio/tv/ui/theme/ShapeTokens.kt
           sed -i 's/navItem = RoundedCornerShape(NuvioRadii\.tokens\.full)/navItem = RoundedCornerShape(NuvioRadii.tokens.sm)/' app/src/main/java/com/nuvio/tv/ui/theme/ShapeTokens.kt
@@ -35,6 +39,41 @@ jobs:
           sed -i 's/cornerRadius = 12\.dp/cornerRadius = 8.dp/' app/src/main/java/com/nuvio/tv/ui/theme/ComponentTokens.kt
           sed -i 's/focusedBorderWidth = 2\.dp/focusedBorderWidth = 2.5.dp/' app/src/main/java/com/nuvio/tv/ui/theme/ComponentTokens.kt
           sed -i 's/focusedScale = 1\.02f/focusedScale = 1.05f/' app/src/main/java/com/nuvio/tv/ui/theme/ComponentTokens.kt
+          # Replace all Nuvio logos/icons/banners with roi_logo.png if uploaded to repo root
+          if [ -f roi_logo.png ]; then
+            python3 -m pip install -q pillow
+            python3 - << 'PYIMG'
+          import glob, os
+          from PIL import Image
+          logo = Image.open("roi_logo.png").convert("RGBA")
+          bg_color = (237, 230, 249, 255)
+          def fit_canvas(w, h):
+              canvas = Image.new("RGBA", (w, h), bg_color)
+              scale = min(w / logo.width, h / logo.height)
+              nw, nh = max(1, int(logo.width * scale)), max(1, int(logo.height * scale))
+              resized = logo.resize((nw, nh), Image.LANCZOS)
+              canvas.paste(resized, ((w - nw) // 2, (h - nh) // 2), resized)
+              return canvas
+          targets = []
+          targets += glob.glob("app/src/main/res/drawable-nodpi/app_logo_*.png")
+          targets += glob.glob("app/src/main/res/drawable-nodpi/ic_splash_logo*.webp")
+          targets += glob.glob("app/src/main/res/drawable-nodpi/tv_banner.png")
+          targets += glob.glob("app/src/main/res/drawable/ic_launcher.png")
+          targets += glob.glob("app/src/main/res/drawable/nuvio_text.png")
+          targets += glob.glob("app/src/main/res/drawable/tv_banner.png")
+          targets += glob.glob("app/src/main/res/mipmap-*/banner*.png")
+          targets += glob.glob("app/src/main/res/mipmap-*/ic_launcher*.png")
+          for p in sorted(set(targets)):
+              with Image.open(p) as im:
+                  w, h = im.size
+              out = fit_canvas(w, h)
+              if p.endswith(".webp"):
+                  out.save(p, "WEBP", quality=92)
+              else:
+                  out.save(p, "PNG")
+          print(f"Replaced {len(set(targets))} Nuvio logo/icon/banner assets with roi_logo.png")
+          PYIMG
+          fi
           python3 - << 'PY'
           path = "app/src/main/java/com/nuvio/tv/MainActivity.kt"
           with open(path, "r", encoding="utf-8") as f:
