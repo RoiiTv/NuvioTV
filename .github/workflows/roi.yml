@@ -39,13 +39,13 @@ jobs:
           sed -i 's/cornerRadius = 12\.dp/cornerRadius = 8.dp/' app/src/main/java/com/nuvio/tv/ui/theme/ComponentTokens.kt
           sed -i 's/focusedBorderWidth = 2\.dp/focusedBorderWidth = 2.5.dp/' app/src/main/java/com/nuvio/tv/ui/theme/ComponentTokens.kt
           sed -i 's/focusedScale = 1\.02f/focusedScale = 1.05f/' app/src/main/java/com/nuvio/tv/ui/theme/ComponentTokens.kt
-          # Replace all Nuvio logos/icons/banners with roi_logo.png if uploaded to repo root
-          if [ -f roi_logo.png ]; then
+          # Replace all Nuvio logos/icons/banners with ic_launcher.png if uploaded to repo root
+          if [ -f app/src/main/res/mipmap-xhdpi/ic_launcher.png ]; then
             python3 -m pip install -q pillow
             python3 - << 'PYIMG'
           import glob, os
           from PIL import Image
-          logo = Image.open("roi_logo.png").convert("RGBA")
+          logo = Image.open("app/src/main/res/mipmap-xhdpi/ic_launcher.png").convert("RGBA")
           bg_color = (237, 230, 249, 255)
           def fit_canvas(w, h):
               canvas = Image.new("RGBA", (w, h), bg_color)
@@ -71,7 +71,7 @@ jobs:
                   out.save(p, "WEBP", quality=92)
               else:
                   out.save(p, "PNG")
-          print(f"Replaced {len(set(targets))} Nuvio logo/icon/banner assets with roi_logo.png")
+          print(f"Replaced {len(set(targets))} Nuvio logo/icon/banner assets with ic_launcher.png")
           PYIMG
           fi
           python3 - << 'PY'
@@ -85,7 +85,7 @@ jobs:
           if s == -1 or e == -1 or e <= s:
               raise SystemExit(f"Markers not found in {path}: s={s}, e={e}")
           lines = [
-              "        if (showSidebar) {",
+              "        if (showSidebar && selectedDrawerRoute != Screen.Search.route) {",
               "            com.nuvio.tv.ui.components.RoiTopBar(",
               "                drawerItems = drawerItems,",
               "                selectedDrawerRoute = selectedDrawerRoute,",
@@ -118,8 +118,14 @@ jobs:
               "}",
               "",
           ]
+          src = src[:s] + "\n".join(lines) + src[e:]
+          nav_old = "                NuvioNavHost(\n                    navController = navController,\n                    startDestination = startDestination,\n                    hideBuiltInHeaders = hideBuiltInHeaders\n                )"
+          nav_new = "                val roiTopPad = if (showSidebar && selectedDrawerRoute != Screen.Search.route) 64.dp else 0.dp\n                Box(modifier = Modifier.fillMaxSize().padding(top = roiTopPad)) {\n                    NuvioNavHost(\n                        navController = navController,\n                        startDestination = startDestination,\n                        hideBuiltInHeaders = hideBuiltInHeaders\n                    )\n                }"
+          if src.count(nav_old) != 1:
+              raise SystemExit(f"NuvioNavHost anchor count: {src.count(nav_old)}")
+          src = src.replace(nav_old, nav_new, 1)
           with open(path, "w", encoding="utf-8") as f:
-              f.write(src[:s] + "\n".join(lines) + src[e:])
+              f.write(src)
           print("Patched MainActivity.kt with RoiTopBar successfully.")
           PY
           U=app/src/main/java/com/nuvio/tv/ui/screens/settings
