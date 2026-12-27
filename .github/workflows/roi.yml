@@ -135,8 +135,22 @@ jobs:
           sed -i 's/^\( *\)val visibleSections = visibleCategories\.map/\1val visibleCategories = roiCategories.filter { it.name !in setOf("INTEGRATION", "CONNECTED_SERVICES", "TRACKING", "TRAKT", "ADVANCED") }\n&/' $U/SettingsScreen.kt
           grep -q 'roiCategories.filter' $U/SettingsScreen.kt || { echo "::error::settings not changed"; exit 1; }
           echo "TMDB_API_KEY=$TKEY" >> local.properties
-          [ -n "$SB_URL" ] && echo "NUVIO_SUPABASE_URL=$SB_URL" >> local.properties
-          [ -n "$SB_KEY" ] && echo "NUVIO_SUPABASE_ANON_KEY=$SB_KEY" >> local.properties
+          python3 - << 'PYSB'
+          import os, re
+          url = (os.environ.get("SB_URL") or "").strip().strip('"').strip("'")
+          url = re.sub(r'^https?://', lambda m: m.group(0).lower(), url, flags=re.I)
+          url = re.sub(r'/rest/v1/?$', '', url, flags=re.I).rstrip('/')
+          key = (os.environ.get("SB_KEY") or "").strip().strip('"').strip("'")
+          print(f"Supabase URL ok={url.startswith('https://')} len={len(url)} host={url.split('/')[2] if '://' in url else 'INVALID'}")
+          print(f"Supabase KEY len={len(key)} prefix={key[:10]}")
+          with open("local.properties", "a", encoding="utf-8") as f:
+              if url.startswith("https://") and key:
+                  f.write(f"\nNUVIO_SUPABASE_URL={url}\n")
+                  f.write(f"NUVIO_SUPABASE_ANON_KEY={key}\n")
+                  print("Wrote sanitized Supabase config to local.properties")
+              else:
+                  print("WARNING: Supabase URL/KEY invalid or empty, skipping to prevent crash")
+          PYSB
       - run: |
           M='maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
           find . -name '*.gradle*' -type f -exec sed -i "s#mavenCentral()#$M#g" {} +
