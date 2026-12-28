@@ -40,7 +40,7 @@
       font-size: 34px; font-weight: 800; color: #fff; overflow: hidden;
       background: #8e52c4; box-shadow: 0 8px 26px rgba(142,82,196,0.35);
     }
-    .avatar img { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
+    .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .preview-name { margin-top: 8px; font-size: 15px; font-weight: 700; color: var(--lav); }
     .clear-img {
       margin-top: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--bd);
@@ -63,26 +63,22 @@
       border: 1.5px dashed var(--vl); background: rgba(142,82,196,0.12);
       color: var(--lav); font-size: 13.5px; font-weight: 700; cursor: pointer;
     }
-    .upload-btn:active { transform: scale(0.99); }
+    .cats { display: flex; flex-wrap: wrap; gap: 7px; margin: 6px 0 10px; }
+    .cat {
+      padding: 6px 13px; border-radius: 999px; border: 1px solid var(--bd);
+      background: var(--sf); color: var(--mut); font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .cat.active { background: var(--v); color: #fff; border-color: #fff; }
     .avatar-grid {
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; margin-top: 6px;
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 4px;
     }
     .av-item {
-      aspect-ratio: 1 / 1; border-radius: 14px; border: 2px solid var(--bd);
+      aspect-ratio: 1 / 1; border-radius: 50%; border: 2.5px solid rgba(255,255,255,0.16);
       background: var(--sf); padding: 0; overflow: hidden; cursor: pointer;
-      position: relative; transition: transform 0.12s ease, border-color 0.12s ease;
+      transition: transform 0.12s ease, border-color 0.12s ease;
     }
-    .av-item img {
-      width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block;
-    }
-    .av-cap {
-      position: absolute; inset-inline: 0; bottom: 0;
-      padding: 4px 3px 3px; font-size: 9px; font-weight: 700; color: #fff;
-      background: linear-gradient(transparent, rgba(0,0,0,0.86));
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center;
-      direction: ltr;
-    }
-    .av-item.active { border-color: #fff; box-shadow: 0 0 0 2px var(--vl); transform: scale(1.04); }
+    .av-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .av-item.active { border-color: #fff; box-shadow: 0 0 0 3px var(--vl); transform: scale(1.08); }
     .av-hint { font-size: 11px; color: var(--mut); margin-top: 6px; }
     details.url-box { margin-top: 10px; }
     details.url-box summary { font-size: 12px; color: var(--mut); cursor: pointer; user-select: none; }
@@ -124,7 +120,7 @@
       <label for="pName">الاسم</label>
       <input id="pName" type="text" maxlength="24" placeholder="مثال: دحوم" />
 
-      <label>لون الصورة</label>
+      <label>اللون</label>
       <div id="swatches" class="swatches"></div>
 
       <label>صورة من ألبوم الجوال</label>
@@ -132,7 +128,8 @@
       <button id="uploadBtn" type="button" class="upload-btn">رفع صورة من الاستوديو</button>
       <div id="uploadInfo" class="av-hint">تُضغط الصورة تلقائياً لتظهر بسرعة على التلفزيون.</div>
 
-      <label>أو اختر أفاتار (24 فيلم ومسلسل)</label>
+      <label>أفاتار</label>
+      <div id="catBar" class="cats"></div>
       <div id="avatarGrid" class="avatar-grid"></div>
 
       <details class="url-box">
@@ -157,32 +154,40 @@
     const SUPABASE_URL = "https://sxkxcxaxlotkuqysndll.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_HoYD4ILZo5Ut_ofHCgGe3A_0Jejngfd";
     const COLORS = ["#8E52C4", "#5B6CE6", "#1FA2A6", "#10B981", "#F59E0B", "#EF4444", "#EC4899", "#64748B"];
+    const CATS = ["الكل", "Sketches", "Cute", "Weird", "Linear", "Robots"];
+    const db = (style, seed, bg) => `https://api.dicebear.com/9.x/${style}/png?seed=${seed}&backgroundColor=${bg}&size=256`;
 
     const AVATARS = [
-      { id: "st-eleven",    label: "Eleven",       url: "https://mijuru.com/uploads/thumbnails/avatar/2026-308/20/avatar-2688-w1600-horig-q75-mijuru.com.jpeg" },
-      { id: "st-steve",     label: "Steve",        url: "https://mijuru.com/uploads/thumbnails/avatar/2026-308/20/avatar-2677-w1600-horig-q75-mijuru.com.jpeg" },
-      { id: "peaky",        label: "Peaky Blinders", url: "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-125/17/thomas-shelby-in-peaky-blinders-the-immortal-man-144376-w480-h640-q85-crop-mijuru.com.jpeg" },
-      { id: "squid",        label: "Squid Game",   url: "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-282/10/minimalist-pink-guard-squid-game-art-261131-w480-h640-q85-crop-mijuru.com.jpeg" },
-      { id: "thunderbolts", label: "Thunderbolts", url: "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-282/16/marvel-s-thunderbolts-ensemble-movie-poster-289152-w480-h640-q85-crop-mijuru.com.jpeg" },
-      { id: "mandalorian",  label: "Mandalorian",  url: "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-125/17/the-mandalorian-and-grogu-in-star-wars-140515-w480-h640-q85-crop-mijuru.com.avif" },
-      { id: "daredevil",    label: "Daredevil",    url: "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-125/17/daredevil-born-again-matt-murdock-cinematic-portrait-141586-w480-h640-q85-crop-mijuru.com.avif" },
-      { id: "theboys",      label: "The Boys",     url: "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-125/17/billy-butcher-from-the-boys-140853-w480-h640-q85-crop-mijuru.com.avif" },
-      { id: "wednesday",    label: "Wednesday",    url: "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-282/11/wednesday-addams-from-netflix-s-wednesday-282496-w480-h640-q85-crop-mijuru.com.avif" },
-      { id: "onepiece",     label: "One Piece",    url: "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-125/17/monkey-d.-luffy-one-piece-netflix-season-2-cinematic-visual-143016-w480-h640-q85-crop-mijuru.com.avif" },
-      { id: "peacemaker",   label: "Peacemaker",   url: "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-115/08/peacemaker-john-cena-in-dc-s-peacemaker-season-2-58018-w480-h640-q85-crop-mijuru.com.avif" },
-      { id: "fallout",      label: "Fallout",      url: "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-282/10/fallout-series-lucy-maclean-maximus-and-the-ghoul-260748-w480-h640-q85-crop-mijuru.com.avif" },
-      { id: "dexter",       label: "Dexter",       url: "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-115/08/dexter-morgan-michael-c.-hall-from-the-tv-series-dexter-57838-w480-h640-q85-crop-mijuru.com.avif" },
-      { id: "andor",        label: "Andor",        url: "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-115/08/star-wars-andor-season-2-cinematic-character-portrait-55294-w480-h640-q85-crop-mijuru.com.avif" },
-      { id: "johnwick",     label: "John Wick",    url: "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-276/21/john-wick-in-neon-rain-253180-w480-h640-q85-crop-mijuru.com.avif" },
-      { id: "fightclub",    label: "Fight Club",   url: "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-282/11/tyler-durden-fight-club-low-poly-portrait-282200-w480-h640-q85-crop-mijuru.com.avif" },
-      { id: "killbill",     label: "Kill Bill",    url: "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-114/13/the-bride-kill-bill-minimalist-illustration-53782-w480-h640-q85-crop-mijuru.com.avif" },
-      { id: "starwars",     label: "Darth Vader",  url: "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-282/16/darth-vader-20th-anniversary-tribute-star-wars-289160-w480-h640-q85-crop-mijuru.com.avif" },
-      { id: "superman",     label: "Superman",     url: "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-282/11/isabela-merced-in-superman-2025-281920-w480-h640-q85-crop-mijuru.com.avif" },
-      { id: "avengers",     label: "Avengers",     url: "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-282/19/natasha-romanoff-as-black-widow-from-the-marvel-cinematic-universe-297328-w480-h640-q85-crop-mijuru.com.avif" },
-      { id: "ballerina",    label: "Ballerina",    url: "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-115/08/eve-macarro-in-ballerina-57382-w480-h640-q85-crop-mijuru.com.avif" },
-      { id: "scream",       label: "Scream",       url: "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-125/18/ghostface-in-flames-scream-7-concept-154819-w480-h640-q85-crop-mijuru.com.avif" },
-      { id: "tron",         label: "Tron: Ares",   url: "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-282/11/tron-ares-cinematic-sci-fi-movie-poster-282472-w480-h640-q85-crop-mijuru.com.avif" },
-      { id: "avatar",       label: "Avatar",       url: "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-282/19/neytiri-and-varang-in-avatar-fire-and-ash-296968-w480-h640-q85-crop-mijuru.com.avif" }
+      { cat: "Sketches", url: db("lorelei", "Mina", "e9d5ff") },
+      { cat: "Sketches", url: db("lorelei", "Omar", "f9a8d4") },
+      { cat: "Sketches", url: db("lorelei", "Kairo", "fdba74") },
+      { cat: "Sketches", url: db("lorelei", "Lina", "7dd3fc") },
+      { cat: "Sketches", url: db("lorelei", "Sami", "86efac") },
+      { cat: "Sketches", url: db("lorelei", "Rana", "fde68a") },
+      { cat: "Cute", url: db("adventurer", "Bader", "fbcfe8") },
+      { cat: "Cute", url: db("adventurer", "Tala", "ddd6fe") },
+      { cat: "Cute", url: db("adventurer", "Noor", "bae6fd") },
+      { cat: "Cute", url: db("adventurer", "Yara", "bbf7d0") },
+      { cat: "Cute", url: db("adventurer", "Zain", "fed7aa") },
+      { cat: "Cute", url: db("adventurer", "Hala", "fef08a") },
+      { cat: "Weird", url: db("fun-emoji", "Goofy", "fde047") },
+      { cat: "Weird", url: db("fun-emoji", "Derp", "f9a8d4") },
+      { cat: "Weird", url: db("fun-emoji", "Wink", "a5b4fc") },
+      { cat: "Weird", url: db("fun-emoji", "Chaos", "fca5a5") },
+      { cat: "Weird", url: db("fun-emoji", "Silly", "86efac") },
+      { cat: "Weird", url: db("fun-emoji", "Mood", "c4b5fd") },
+      { cat: "Linear", url: db("notionists", "D7oom", "e9d5ff") },
+      { cat: "Linear", url: db("notionists", "Ray", "bfdbfe") },
+      { cat: "Linear", url: db("notionists", "Jood", "fed7aa") },
+      { cat: "Linear", url: db("notionists", "Fais", "bbf7d0") },
+      { cat: "Linear", url: db("notionists", "Maya", "fbcfe8") },
+      { cat: "Linear", url: db("notionists", "Noah", "fde68a") },
+      { cat: "Robots", url: db("bottts", "Bolt", "c4b5fd") },
+      { cat: "Robots", url: db("bottts", "Nova", "bae6fd") },
+      { cat: "Robots", url: db("bottts", "Pixel", "fde68a") },
+      { cat: "Robots", url: db("bottts", "Glitch", "f9a8d4") },
+      { cat: "Robots", url: db("bottts", "Byte", "86efac") },
+      { cat: "Robots", url: db("bottts", "Zero", "fed7aa") }
     ];
 
     const params = new URLSearchParams(window.location.search);
@@ -197,6 +202,7 @@
     const previewName = document.getElementById("previewName");
     const clearImgBtn = document.getElementById("clearImgBtn");
     const swatches = document.getElementById("swatches");
+    const catBar = document.getElementById("catBar");
     const avatarGrid = document.getElementById("avatarGrid");
     const fileInput = document.getElementById("fileInput");
     const uploadBtn = document.getElementById("uploadBtn");
@@ -205,6 +211,7 @@
     const msg = document.getElementById("msg");
 
     let selectedColor = COLORS[0];
+    let selectedCat = "Sketches";
     let selectedAvatarUrl = "";
     let customDataUri = "";
 
@@ -228,35 +235,40 @@
         b.type = "button";
         b.className = "swatch" + (c.toUpperCase() === selectedColor.toUpperCase() ? " active" : "");
         b.style.background = c;
-        b.onclick = () => {
-          selectedColor = c;
-          renderSwatches();
-          updatePreview();
-        };
+        b.onclick = () => { selectedColor = c; renderSwatches(); updatePreview(); };
         swatches.appendChild(b);
+      }
+    }
+
+    function renderCats() {
+      catBar.innerHTML = "";
+      for (const c of CATS) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "cat" + (c === selectedCat ? " active" : "");
+        b.textContent = c;
+        b.onclick = () => { selectedCat = c; renderCats(); renderAvatarGrid(); };
+        catBar.appendChild(b);
       }
     }
 
     function renderAvatarGrid() {
       avatarGrid.innerHTML = "";
-      for (const a of AVATARS) {
+      const list = selectedCat === "الكل" ? AVATARS : AVATARS.filter(a => a.cat === selectedCat);
+      for (const a of list) {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "av-item" + (selectedAvatarUrl === a.url ? " active" : "");
         const img = document.createElement("img");
         img.src = a.url;
-        img.alt = a.label;
+        img.alt = a.cat;
         img.loading = "lazy";
-        const cap = document.createElement("span");
-        cap.className = "av-cap";
-        cap.textContent = a.label;
         b.appendChild(img);
-        b.appendChild(cap);
         b.onclick = () => {
           selectedAvatarUrl = a.url;
           customDataUri = "";
           pAvatarUrl.value = "";
-          uploadInfo.textContent = "تم اختيار: " + a.label;
+          uploadInfo.textContent = "تم اختيار الأفاتار.";
           renderAvatarGrid();
           updatePreview();
         };
@@ -294,46 +306,32 @@
         img.onload = () => {
           const size = 180;
           const c = document.createElement("canvas");
-          c.width = size;
-          c.height = size;
+          c.width = size; c.height = size;
           const ctx = c.getContext("2d");
           const side = Math.min(img.width, img.height);
-          const sx = (img.width - side) / 2;
-          const sy = (img.height - side) / 2;
-          ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+          ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
           customDataUri = c.toDataURL("image/jpeg", 0.78);
           selectedAvatarUrl = "";
           pAvatarUrl.value = "";
-          const kb = Math.round((customDataUri.length * 0.75) / 1024);
-          uploadInfo.textContent = `تم رفع الصورة بنجاح (≈ ${kb} ك.ب).`;
+          uploadInfo.textContent = `تم رفع الصورة بنجاح (≈ ${Math.round((customDataUri.length * 0.75) / 1024)} ك.ب).`;
           renderAvatarGrid();
           updatePreview();
         };
-        img.onerror = () => {
-          uploadInfo.textContent = "تعذّر قراءة الصورة، جرّب صورة ثانية.";
-        };
+        img.onerror = () => { uploadInfo.textContent = "تعذّر قراءة الصورة، جرّب صورة ثانية."; };
         img.src = reader.result;
       };
       reader.readAsDataURL(file);
     };
 
     clearImgBtn.onclick = () => {
-      customDataUri = "";
-      selectedAvatarUrl = "";
-      pAvatarUrl.value = "";
-      fileInput.value = "";
+      customDataUri = ""; selectedAvatarUrl = ""; pAvatarUrl.value = ""; fileInput.value = "";
       uploadInfo.textContent = "تُضغط الصورة تلقائياً لتظهر بسرعة على التلفزيون.";
-      renderAvatarGrid();
-      updatePreview();
+      renderAvatarGrid(); updatePreview();
     };
 
     pName.oninput = updatePreview;
     pAvatarUrl.oninput = () => {
-      if (pAvatarUrl.value.trim()) {
-        customDataUri = "";
-        selectedAvatarUrl = "";
-        renderAvatarGrid();
-      }
+      if (pAvatarUrl.value.trim()) { customDataUri = ""; selectedAvatarUrl = ""; renderAvatarGrid(); }
       updatePreview();
     };
     clearPin.onchange = () => { if (clearPin.checked) pPin.value = ""; pPin.disabled = clearPin.checked; };
@@ -341,11 +339,7 @@
     async function rpc(name, body) {
       const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${name}`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "apikey": SUPABASE_ANON_KEY,
-          "Authorization": "Bearer " + SUPABASE_ANON_KEY
-        },
+        headers: { "Content-Type": "application/json", "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY },
         body: JSON.stringify(body)
       });
       if (!res.ok) throw new Error(await res.text() || ("HTTP " + res.status));
@@ -359,21 +353,13 @@
         if (!data) { showMsg("الرمز منتهي أو غير صحيح.", "err"); return; }
         pName.value = data.name || "";
         if (data.avatar_url) {
-          if (/^data:image\//i.test(data.avatar_url)) {
-            customDataUri = data.avatar_url;
-          } else if (AVATARS.some(x => x.url === data.avatar_url)) {
-            selectedAvatarUrl = data.avatar_url;
-          } else {
-            pAvatarUrl.value = data.avatar_url;
-          }
+          if (/^data:image\//i.test(data.avatar_url)) customDataUri = data.avatar_url;
+          else if (AVATARS.some(x => x.url === data.avatar_url)) selectedAvatarUrl = data.avatar_url;
+          else pAvatarUrl.value = data.avatar_url;
         }
         if (data.color) selectedColor = data.color;
-        renderSwatches();
-        renderAvatarGrid();
-        updatePreview();
-      } catch (e) {
-        showMsg("تعذّر تحميل بيانات الملف: " + e.message, "err");
-      }
+        renderSwatches(); renderCats(); renderAvatarGrid(); updatePreview();
+      } catch (e) { showMsg("تعذّر تحميل بيانات الملف: " + e.message, "err"); }
     }
 
     document.getElementById("pfForm").onsubmit = async (e) => {
@@ -385,33 +371,22 @@
       if (!clearPin.checked && pin && !/^\d{4,6}$/.test(pin)) {
         return showMsg("الرمز السري لازم يكون من 4 إلى 6 أرقام.", "err");
       }
-
-      const finalAvatar = getActiveAvatarValue() || null;
-
       saveBtn.disabled = true;
       showMsg("جاري الإرسال إلى التلفزيون...");
       try {
         const ok = await rpc("roi_submit_profile_qr", {
-          p_code: code,
-          p_name: name,
-          p_color: selectedColor,
-          p_avatar_url: finalAvatar,
+          p_code: code, p_name: name, p_color: selectedColor,
+          p_avatar_url: getActiveAvatarValue() || null,
           p_pin: clearPin.checked ? null : (pin || null),
           p_clear_pin: clearPin.checked
         });
         if (!ok) throw new Error("انتهت صلاحية الرمز، جدّد الباركود على التلفزيون.");
         showMsg("تم الحفظ! شوف شاشة التلفزيون الحين.", "ok");
-      } catch (err) {
-        showMsg("فشل الحفظ: " + err.message, "err");
-      } finally {
-        saveBtn.disabled = false;
-      }
+      } catch (err) { showMsg("فشل الحفظ: " + err.message, "err"); }
+      finally { saveBtn.disabled = false; }
     };
 
-    renderSwatches();
-    renderAvatarGrid();
-    updatePreview();
-    loadSession();
+    renderSwatches(); renderCats(); renderAvatarGrid(); updatePreview(); loadSession();
   </script>
 </body>
 </html>
