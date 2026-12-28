@@ -231,7 +231,7 @@
 
     <div class="tabs">
       <button class="tab active" id="tabXtream" type="button">Xtream Codes</button>
-      <button class="tab" id="tabM3u" type="button">رابط M3U</button>
+      <button class="tab" id="tabM3u" type="button">تفعيل الإضافة</button>
     </div>
 
     <form id="iptvForm">
@@ -251,8 +251,9 @@
       </div>
 
       <div id="m3uFields" class="hidden">
-        <label for="m3uUrl">رابط القائمة (M3U / M3U8)</label>
-        <input id="m3uUrl" type="url" placeholder="https://example.com/playlist.m3u" dir="ltr" />
+        <label for="m3uUrl">رابط الإضافة (manifest.json)</label>
+        <input id="m3uUrl" type="url" placeholder="https://example.com/.../manifest.json" dir="ltr" />
+        <div class="hint" style="margin-top:6px;text-align:right">أدخل رابط manifest.json لأي إضافة Stremio/Nuvio وسيتم تفعيلها وإضافتها تلقائياً للتطبيق (مستقلة عن IPTV).</div>
       </div>
 
       <label>صيغة التشغيل المفضّلة</label>
@@ -303,7 +304,7 @@
 
     let mode = "xtream";
     let format = "hls";
-    let categories = [];
+    let categories = []; // { id, name }
     const selected = new Set();
 
     const tabXtream = document.getElementById("tabXtream");
@@ -321,20 +322,30 @@
       catsList.innerHTML = "";
     }
 
+    const fmtSection = fmtHls.parentElement;
+    const fmtLabel = fmtSection.previousElementSibling;
     tabXtream.onclick = () => {
       mode = "xtream";
       tabXtream.classList.add("active");
       tabM3u.classList.remove("active");
       xtreamFields.classList.remove("hidden");
       m3uFields.classList.add("hidden");
+      fmtSection.classList.remove("hidden");
+      if (fmtLabel) fmtLabel.classList.remove("hidden");
+      testBtn.textContent = "اختبار الاتصال وجلب التصنيفات";
+      submitBtn.textContent = "إرسال إلى التلفزيون";
       resetTest();
     };
     tabM3u.onclick = () => {
-      mode = "m3u";
+      mode = "addon";
       tabM3u.classList.add("active");
       tabXtream.classList.remove("active");
       m3uFields.classList.remove("hidden");
       xtreamFields.classList.add("hidden");
+      fmtSection.classList.add("hidden");
+      if (fmtLabel) fmtLabel.classList.add("hidden");
+      testBtn.textContent = "فحص رابط الإضافة (manifest.json)";
+      submitBtn.textContent = "تفعيل وإرسال الإضافة للتلفزيون";
       resetTest();
     };
     fmtHls.onclick = () => {
@@ -443,40 +454,26 @@
             renderCats();
           }
         } else {
-          const url = document.getElementById("m3uUrl").value.trim();
-          if (!url) throw new Error("أدخل رابط M3U أولاً.");
+          let url = document.getElementById("m3uUrl").value.trim();
+          if (!url) throw new Error("أدخل رابط manifest.json أولاً.");
+          if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+          if (!url.toLowerCase().includes("manifest.json")) {
+            url = url.replace(/\/+$/, "") + "/manifest.json";
+          }
           const res = await fetch(url);
-          if (!res.ok) throw new Error(`تعذّر فتح القائمة (HTTP ${res.status}).`);
-          const text = await res.text();
-          if (!text.includes("#EXTINF") && !text.includes("#EXTM3U")) {
-            throw new Error("الرابط لا يحتوي قائمة M3U صالحة.");
+          if (!res.ok) throw new Error(`تعذّر فتح الإضافة (HTTP ${res.status}).`);
+          const data = await res.json();
+          if (!data || !data.id || !data.name) {
+            throw new Error("الرابط لا يحتوي ملف manifest.json صالح.");
           }
-          const grpSet = new Set();
-          let chCount = 0;
-          const re = /group-title="([^"]*)"/gi;
-          for (const line of text.split(/\r?\n/)) {
-            if (line.startsWith("#EXTINF")) {
-              chCount++;
-              const m = re.exec(line);
-              re.lastIndex = 0;
-              if (m && m[1].trim()) grpSet.add(m[1].trim());
-            }
-          }
-          categories = Array.from(grpSet).sort().map(g => ({ id: g, name: g }));
-          showStatus(`القائمة صالحة! القنوات: ${chCount} · التصنيفات: ${categories.length}`);
-          if (categories.length) {
-            catsSection.classList.remove("hidden");
-            renderCats();
-          }
+          const catCount = Array.isArray(data.catalogs) ? data.catalogs.length : 0;
+          showStatus(`الإضافة صالحة! الاسم: ${data.name} · الإصدار: ${data.version || "—"} · الكتالوجات: ${catCount}`);
         }
       } catch (err) {
-        const extra = (location.protocol === "https:" && /^http:\/\//i.test(document.getElementById("xtreamHost").value.trim() || document.getElementById("m3uUrl").value.trim()))
-          ? " (المتصفح يمنع فحص روابط http من صفحة https — تقدر تضغط إرسال للتلفزيون مباشرة)"
-          : "";
-        showStatus("فشل الاتصال: " + err.message + extra, true);
+        const extra = (location.protocol === "https:" && /^http:\/\//i.test(document.getElementById("xtreamHost").value.trim() || document.getElementById("m3uUrl").value.trim())) ? " (المتصفح يمنع فحص روابط http من صفحة https — تقدر تضغط إرسال للتلفزيون مباشرة)" : ""; showStatus("فشل الاتصال: " + err.message + extra, true);
       } finally {
         testBtn.disabled = false;
-        testBtn.textContent = "اختبار الاتصال وجلب التصنيفات";
+        testBtn.textContent = mode === "addon" ? "فحص رابط الإضافة (manifest.json)" : "اختبار الاتصال وجلب التصنيفات";
       }
     };
 
@@ -489,10 +486,11 @@
         ? `&roi_cats=${encodeURIComponent(Array.from(selected).join(","))}`
         : "";
 
-      if (mode === "m3u") {
-        finalUrl = document.getElementById("m3uUrl").value.trim();
-        if (!finalUrl) return showMsg("أدخل رابط M3U أولاً.", "err");
-        if (catsParam) finalUrl += (finalUrl.includes("?") ? "" : "?") + catsParam.replace(/^&/, finalUrl.includes("?") ? "&" : "");
+      if (mode === "addon") {
+        let addonUrl = document.getElementById("m3uUrl").value.trim();
+        if (!addonUrl) return showMsg("أدخل رابط الإضافة (manifest.json) أولاً.", "err");
+        if (!/^https?:\/\//i.test(addonUrl)) addonUrl = "https://" + addonUrl;
+        finalUrl = "roi-addon:" + addonUrl;
       } else {
         const host = normalizeHost(document.getElementById("xtreamHost").value);
         const user = document.getElementById("xtreamUser").value.trim();
