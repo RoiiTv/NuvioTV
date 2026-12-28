@@ -32,7 +32,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Border
+import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.nuvio.tv.BuildConfig
@@ -275,28 +278,39 @@ private fun SetupPanel(
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun ChannelCard(ch: RoiIptvChannel, onClick: () -> Unit) {
-    var f by remember { mutableStateOf(false) }
-    val sc by animateFloatAsState(if (f) 1.05f else 1f, tween(140), label = "s")
-    val bd by animateColorAsState(if (f) Ring else BorderSub, tween(140), label = "b")
-    val bg by animateColorAsState(if (f) Color(0xFF261E3C) else CardBg, tween(140), label = "g")
-    Column(Modifier.scale(sc).clip(RoundedCornerShape(14.dp)).background(bg).border(BorderStroke(if (f) 2.dp else 1.dp, bd), RoundedCornerShape(14.dp)).onFocusChanged { f = it.isFocused }.clickable(onClick = onClick).padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.fillMaxWidth().height(82.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF110E1B)), contentAlignment = Alignment.Center) {
-            if (!ch.logo.isNullOrBlank()) AsyncImage(ch.logo, ch.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(10.dp))
-            else Text(ch.name.take(2).uppercase(), color = Lav, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    val sh = RoundedCornerShape(14.dp)
+    Surface(
+        onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(sh),
+        colors = ClickableSurfaceDefaults.colors(containerColor = CardBg, focusedContainerColor = Color(0xFF261E3C), contentColor = Lav, focusedContentColor = Color.White),
+        border = ClickableSurfaceDefaults.border(border = Border(BorderStroke(1.dp, BorderSub), sh), focusedBorder = Border(BorderStroke(2.dp, Ring), sh)),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f)
+    ) {
+        Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.fillMaxWidth().height(82.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF110E1B)), contentAlignment = Alignment.Center) {
+                if (!ch.logo.isNullOrBlank()) AsyncImage(ch.logo, ch.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(10.dp))
+                else Text(ch.name.take(2).uppercase(), color = Lav, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            }
+            Text(ch.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            Text(ch.group, color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
-        Text(ch.name, color = if (f) Color.White else Lav, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-        Text(ch.group, color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun PillBtn(label: String, active: Boolean, onClick: () -> Unit) {
-    var f by remember { mutableStateOf(false) }
-    val bg by animateColorAsState(when { f -> Violet; active -> Violet.copy(0.55f); else -> Color(0xFF1E192E) }, tween(140), label = "p")
-    val bd by animateColorAsState(if (f) Ring else BorderSub, tween(140), label = "pb")
-    Box(Modifier.clip(RoundedCornerShape(10.dp)).background(bg).border(1.dp, bd, RoundedCornerShape(10.dp)).onFocusChanged { f = it.isFocused }.clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
-        Text(label, color = if (f || active) Color.White else Lav, fontSize = 13.sp, fontWeight = if (f || active) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+    val sh = RoundedCornerShape(10.dp)
+    Surface(
+        onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(sh),
+        colors = ClickableSurfaceDefaults.colors(containerColor = if (active) Violet.copy(0.55f) else Color(0xFF1E192E), focusedContainerColor = Violet, contentColor = if (active) Color.White else Lav, focusedContentColor = Color.White),
+        border = ClickableSurfaceDefaults.border(border = Border(BorderStroke(1.dp, BorderSub), sh), focusedBorder = Border(BorderStroke(2.dp, Ring), sh)),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f)
+    ) {
+        Box(Modifier.padding(horizontal = 16.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
+            Text(label, fontSize = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+        }
     }
 }
 
@@ -378,12 +392,27 @@ private fun xtreamUrl(host: String, user: String, pass: String): String {
     return "$pre/get.php?username=${URLEncoder.encode(u, "UTF-8")}&password=${URLEncoder.encode(p, "UTF-8")}&type=m3u_plus&output=ts"
 }
 
+private val IptvUserAgents = listOf(
+    "IPTVSmartersPlayer",
+    "VLC/3.0.18 LibVLC/3.0.18",
+    "Mozilla/5.0 (Linux; Android 11; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+)
+
 private fun fetchText(url: String): String {
-    val req = Request.Builder().url(url).header("User-Agent", "RoiTV/1.0").build()
-    Http.newCall(req).execute().use { r ->
-        if (!r.isSuccessful) error("خطأ في السيرفر (${r.code})")
-        return r.body?.string().orEmpty()
+    var lastCode = 0
+    for (ua in IptvUserAgents) {
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", ua)
+            .header("Accept", "*/*")
+            .build()
+        Http.newCall(req).execute().use { r ->
+            if (r.isSuccessful) return r.body?.string().orEmpty()
+            lastCode = r.code
+            if (r.code != 403 && r.code != 401 && r.code != 406) error("خطأ في السيرفر (${r.code})")
+        }
     }
+    error("سيرفر الـ IPTV رفض الطلب ($lastCode) — تأكد من الاشتراك أو الرابط")
 }
 
 private val LogoRe = Regex("""tvg-logo="([^"]*)"""")
