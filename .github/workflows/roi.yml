@@ -240,6 +240,10 @@ jobs:
           if "import com.nuvio.tv.ui.components.RoiLocalPins" not in t:
               assert imp in t, "ProfileEditorTabs import not found"
               t = t.replace(imp, imp + "\nimport com.nuvio.tv.ui.components.RoiLocalPins\nimport com.nuvio.tv.ui.components.RoiPendingCreate\nimport com.nuvio.tv.ui.components.RoiProfileQrCard", 1)
+          old_pin_state = "    var pinOverlayState by remember { mutableStateOf<ProfilePinOverlayState?>(null) }"
+          if "var pendingEditAfterUnlock" not in t:
+              assert old_pin_state in t, "pinOverlayState not found"
+              t = t.replace(old_pin_state, old_pin_state + "\n    var pendingEditAfterUnlock by remember { mutableStateOf(false) }", 1)
           old_pass = "                    profilePinEnabled = profilePinEnabled,"
           new_pass = "                    profilePinEnabled = profilePinEnabled + profiles.filter { RoiLocalPins.hasPin(context, it.id) }.associate { it.id to true },"
           if old_pass in t:
@@ -248,6 +252,28 @@ jobs:
           new_check = "(profilePinEnabled[profile.id] == true || RoiLocalPins.hasPin(context, profile.id))"
           if old_check in t:
               t = t.replace(old_check, new_check)
+          # Gate Edit button behind PIN if profile is locked
+          old_edit_btn = (
+              "                    onClick = {\n"
+              "                        longPressedProfile = null\n"
+              "                        profileToEdit = profile\n"
+              "                    },"
+          )
+          new_edit_btn = (
+              "                    onClick = {\n"
+              "                        longPressedProfile = null\n"
+              "                        if (profilePinEnabled[profile.id] == true || RoiLocalPins.hasPin(context, profile.id)) {\n"
+              "                            pendingEditAfterUnlock = true\n"
+              "                            pinOverlayError = null\n"
+              "                            pinOverlayState = ProfilePinOverlayState.Unlock(profile)\n"
+              "                        } else {\n"
+              "                            profileToEdit = profile\n"
+              "                        }\n"
+              "                    },"
+          )
+          if "pendingEditAfterUnlock = true" not in t:
+              assert old_edit_btn in t, "Edit button onClick not found"
+              t = t.replace(old_edit_btn, new_edit_btn, 1)
           old_unlock = (
               "                            is ProfilePinOverlayState.Unlock -> {\n"
               "                                viewModel.verifyProfilePin(activePinOverlay.profile.id, pin) { result ->\n"
@@ -271,11 +297,19 @@ jobs:
           )
           new_unlock = (
               "                            is ProfilePinOverlayState.Unlock -> {\n"
+              "                                val goAfter = {\n"
+              "                                    pinOverlayError = null\n"
+              "                                    pinOverlayState = null\n"
+              "                                    if (pendingEditAfterUnlock) {\n"
+              "                                        pendingEditAfterUnlock = false\n"
+              "                                        profileToEdit = activePinOverlay.profile\n"
+              "                                    } else {\n"
+              "                                        selectProfile(activePinOverlay.profile.id)\n"
+              "                                    }\n"
+              "                                }\n"
               "                                if (RoiLocalPins.hasPin(context, activePinOverlay.profile.id)) {\n"
               "                                    if (RoiLocalPins.verify(context, activePinOverlay.profile.id, pin)) {\n"
-              "                                        pinOverlayError = null\n"
-              "                                        pinOverlayState = null\n"
-              "                                        selectProfile(activePinOverlay.profile.id)\n"
+              "                                        goAfter()\n"
               "                                    } else {\n"
               "                                        pinOverlayError = context.getString(R.string.profile_pin_invalid)\n"
               "                                    }\n"
@@ -283,9 +317,7 @@ jobs:
               "                                    viewModel.verifyProfilePin(activePinOverlay.profile.id, pin) { result ->\n"
               "                                        result.onSuccess { verify ->\n"
               "                                            if (verify.unlocked) {\n"
-              "                                                pinOverlayError = null\n"
-              "                                                pinOverlayState = null\n"
-              "                                                selectProfile(activePinOverlay.profile.id)\n"
+              "                                                goAfter()\n"
               "                                            } else {\n"
               "                                                pinOverlayError = if (verify.retryAfterSeconds > 0) {\n"
               "                                                    context.getString(R.string.profile_pin_locked, verify.retryAfterSeconds)\n"
@@ -300,9 +332,67 @@ jobs:
               "                                }\n"
               "                            }"
           )
-          if "RoiLocalPins.verify(context, activePinOverlay.profile.id, pin)" not in t:
+          if "val goAfter = {" not in t:
               assert old_unlock in t, "Unlock block not found"
               t = t.replace(old_unlock, new_unlock, 1)
+          old_remove = (
+              "                            is ProfilePinOverlayState.VerifyCurrentForRemove -> {\n"
+              "                                viewModel.clearProfilePin("
+          )
+          new_remove = (
+              "                            is ProfilePinOverlayState.VerifyCurrentForRemove -> {\n"
+              "                                if (RoiLocalPins.hasPin(context, activePinOverlay.profile.id)) {\n"
+              "                                    if (RoiLocalPins.verify(context, activePinOverlay.profile.id, pin)) {\n"
+              "                                        RoiLocalPins.clearPin(context, activePinOverlay.profile.id)\n"
+              "                                        viewModel.clearProfilePin(activePinOverlay.profile.id, pin) { }\n"
+              "                                        pinOverlayError = null\n"
+              "                                        pinOverlayState = null\n"
+              "                                        profileActionMessage = context.getString(R.string.profile_pin_lock_removed_for_profile, activePinOverlay.profile.name)\n"
+              "                                    } else {\n"
+              "                                        pinOverlayError = context.getString(R.string.profile_pin_incorrect)\n"
+              "                                    }\n"
+              "                                } else viewModel.clearProfilePin("
+          )
+          if "RoiLocalPins.clearPin(context, activePinOverlay.profile.id)" not in t:
+              assert old_remove in t, "VerifyCurrentForRemove not found"
+              t = t.replace(old_remove, new_remove, 1)
+          old_change = (
+              "                            is ProfilePinOverlayState.VerifyCurrentForChange -> {\n"
+              "                                viewModel.verifyProfilePin(activePinOverlay.profile.id, pin)"
+          )
+          new_change = (
+              "                            is ProfilePinOverlayState.VerifyCurrentForChange -> {\n"
+              "                                if (RoiLocalPins.hasPin(context, activePinOverlay.profile.id)) {\n"
+              "                                    if (RoiLocalPins.verify(context, activePinOverlay.profile.id, pin)) {\n"
+              "                                        pinOverlayError = null\n"
+              "                                        pinOverlayState = ProfilePinOverlayState.Set(profile = activePinOverlay.profile, currentPin = pin)\n"
+              "                                    } else {\n"
+              "                                        pinOverlayError = context.getString(R.string.profile_pin_incorrect)\n"
+              "                                    }\n"
+              "                                } else viewModel.verifyProfilePin(activePinOverlay.profile.id, pin)"
+          )
+          if "if (RoiLocalPins.hasPin(context, activePinOverlay.profile.id)) {\n                                    if (RoiLocalPins.verify(context, activePinOverlay.profile.id, pin)) {\n                                        pinOverlayError = null\n                                        pinOverlayState = ProfilePinOverlayState.Set" not in t:
+              assert old_change in t, "VerifyCurrentForChange not found"
+              t = t.replace(old_change, new_change, 1)
+          old_del = (
+              "                            is ProfilePinOverlayState.VerifyCurrentForDelete -> {\n"
+              "                                viewModel.verifyProfilePin(activePinOverlay.profile.id, pin)"
+          )
+          new_del = (
+              "                            is ProfilePinOverlayState.VerifyCurrentForDelete -> {\n"
+              "                                if (RoiLocalPins.hasPin(context, activePinOverlay.profile.id)) {\n"
+              "                                    if (RoiLocalPins.verify(context, activePinOverlay.profile.id, pin)) {\n"
+              "                                        pinOverlayError = null\n"
+              "                                        pinOverlayState = null\n"
+              "                                        profileToDelete = activePinOverlay.profile\n"
+              "                                    } else {\n"
+              "                                        pinOverlayError = context.getString(R.string.profile_pin_incorrect)\n"
+              "                                    }\n"
+              "                                } else viewModel.verifyProfilePin(activePinOverlay.profile.id, pin)"
+          )
+          if "profileToDelete = activePinOverlay.profile\n                                    } else {" not in t:
+              assert old_del in t, "VerifyCurrentForDelete not found"
+              t = t.replace(old_del, new_del, 1)
           old_created = "                            is CreateProfileResult.Created -> {\n                                showCreateProfile = false"
           new_created = (
               "                            is CreateProfileResult.Created -> {\n"
@@ -371,7 +461,7 @@ jobs:
               assert old_cn in t, "CreateProfileOverlay note not found"
               t = t.replace(old_cn, new_cn, 1)
           p.write_text(t, encoding="utf-8")
-          print("Hooked RoiProfileQrCard (Edit + Create) & Local PIN successfully.")
+          print("Hooked RoiProfileQrCard (Edit + Create) & Full PIN Gate successfully.")
           PYQR
       - name: Bundle Roi Purple Discover Collection (Kaoxt)
         run: |
