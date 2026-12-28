@@ -1,892 +1,532 @@
-package com.nuvio.tv.ui.components
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Roi TV — إعداد مشغّل IPTV</title>
+  <style>
+    :root {
+      --bg-top: #141021;
+      --bg-bottom: #0a090f;
+      --card: #1a1628;
+      --surface: #120f1d;
+      --border: #2d2742;
+      --violet: #8e52c4;
+      --violet-light: #a975db;
+      --lavender: #ede6f9;
+      --muted: #b3adc2;
+      --error: #ff6e6e;
+      --ok: #34d399;
+      --ok-bg: rgba(16, 185, 129, 0.14);
+      --ok-bd: rgba(52, 211, 153, 0.45);
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: linear-gradient(180deg, var(--bg-top), var(--bg-bottom));
+      color: #fff;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 20px 16px 40px;
+    }
+    .card {
+      width: 100%;
+      max-width: 480px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 22px;
+      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.48);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .brand-left { display: flex; align-items: center; gap: 12px; }
+    .badge {
+      width: 42px;
+      height: 42px;
+      border-radius: 11px;
+      background: var(--lavender);
+      color: #724ba6;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-family: Georgia, serif;
+      font-size: 17px;
+      flex-shrink: 0;
+    }
+    h1 { margin: 0; font-size: 19px; }
+    .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+    .code-pill {
+      padding: 6px 10px;
+      border-radius: 9px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--violet-light);
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+      background: var(--surface);
+      padding: 4px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    .tab {
+      flex: 1;
+      padding: 10px;
+      border-radius: 9px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab.active { background: var(--violet); color: #fff; }
+    label { display: block; font-size: 12.5px; color: var(--lavender); margin: 11px 0 5px; font-weight: 600; }
+    input[type="text"], input[type="url"], input[type="password"] {
+      width: 100%;
+      padding: 12px 13px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: #fff;
+      font-size: 14px;
+      outline: none;
+    }
+    input:focus { border-color: var(--violet-light); }
+    .row-2 { display: flex; gap: 10px; }
+    .row-2 > div { flex: 1; }
+    .fmt-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 6px;
+    }
+    .fmt-btn {
+      flex: 1;
+      padding: 9px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .fmt-btn.active {
+      border-color: var(--violet-light);
+      background: rgba(142, 82, 196, 0.25);
+      color: #fff;
+    }
+    .btn {
+      width: 100%;
+      margin-top: 14px;
+      padding: 12.5px;
+      border: none;
+      border-radius: 12px;
+      font-size: 14.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-test {
+      background: #251e3b;
+      color: var(--lavender);
+      border: 1px solid var(--border);
+    }
+    .btn-submit {
+      background: var(--violet);
+      color: #fff;
+    }
+    .status-box {
+      margin-top: 12px;
+      padding: 11px 13px;
+      border-radius: 11px;
+      font-size: 13px;
+      line-height: 1.55;
+      background: var(--ok-bg);
+      border: 1px solid var(--ok-bd);
+      color: #a7f3d0;
+    }
+    .status-box.err {
+      background: rgba(255, 110, 110, 0.12);
+      border-color: rgba(255, 110, 110, 0.45);
+      color: #fecaca;
+    }
+    .cats-section {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+    .cats-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 8px 0;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .cats-actions { display: flex; gap: 10px; }
+    .link-btn {
+      background: none;
+      border: none;
+      color: var(--violet-light);
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 0;
+    }
+    .cats-list {
+      max-height: 240px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      background: var(--surface);
+      padding: 6px;
+    }
+    .cat-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13.5px;
+      color: var(--lavender);
+    }
+    .cat-item:hover { background: rgba(142, 82, 196, 0.16); }
+    .cat-item input { width: 17px; height: 17px; accent-color: var(--violet); margin: 0; flex-shrink: 0; }
+    .msg { margin-top: 12px; font-size: 13px; text-align: center; min-height: 18px; line-height: 1.5; }
+    .msg.err { color: var(--error); }
+    .msg.ok { color: var(--ok); }
+    .hidden { display: none; }
+    .hint { font-size: 11.5px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">
+      <div class="brand-left">
+        <div class="badge">Roi</div>
+        <div>
+          <h1>إعداد مشغّل IPTV</h1>
+          <div class="sub">اختبر الاشتراك واختر تصنيفاتك وأرسلها للتلفزيون</div>
+        </div>
+      </div>
+      <div id="codePill" class="code-pill">—</div>
+    </div>
 
-import android.content.Context
-import android.graphics.Bitmap
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.*
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.*
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Border
-import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.Surface
-import androidx.tv.material3.Text
-import coil3.compose.AsyncImage
-import com.nuvio.tv.BuildConfig
-import com.nuvio.tv.core.qr.QrCodeGenerator
-import kotlinx.coroutines.*
-import okhttp3.*
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONArray
-import org.json.JSONObject
-import java.net.*
-import java.util.concurrent.TimeUnit
+    <div class="tabs">
+      <button class="tab active" id="tabXtream" type="button">Xtream Codes</button>
+      <button class="tab" id="tabM3u" type="button">تفعيل الإضافة</button>
+    </div>
 
-data class RoiIptvChannel(val name: String, val url: String, val logo: String? = null, val group: String = "عام")
+    <form id="iptvForm">
+      <div id="xtreamFields">
+        <label for="xtreamHost">رابط السيرفر</label>
+        <input id="xtreamHost" type="url" placeholder="http://server.com:8080" dir="ltr" />
+        <div class="row-2">
+          <div>
+            <label for="xtreamUser">اسم المستخدم</label>
+            <input id="xtreamUser" type="text" placeholder="username" dir="ltr" />
+          </div>
+          <div>
+            <label for="xtreamPass">كلمة المرور</label>
+            <input id="xtreamPass" type="password" placeholder="password" dir="ltr" />
+          </div>
+        </div>
+      </div>
 
-private val BgTop = Color(0xFF141021)
-private val BgBot = Color(0xFF0A090F)
-private val CardBg = Color(0xFF171326)
-private val PanelBg = Color(0xFF120F1E)
-private val RowBg = Color(0xFF1B162C)
-private val Violet = Color(0xFF8E52C4)
-private val Ring = Color(0xFFA975DB)
-private val Lav = Color(0xFFEDE6F9)
-private val Muted = Color(0xFFB3ADC2)
-private val BorderSub = Color(0xFF2D2742)
+      <div id="m3uFields" class="hidden">
+        <label for="m3uUrl">رابط الإضافة (manifest.json)</label>
+        <input id="m3uUrl" type="url" placeholder="https://example.com/.../manifest.json" dir="ltr" />
+        <div class="hint" style="margin-top:6px;text-align:right">أدخل رابط manifest.json لأي إضافة Stremio/Nuvio وسيتم تفعيلها وإضافتها تلقائياً للتطبيق (مستقلة عن IPTV).</div>
+      </div>
 
-private const val PREFS = "roi_iptv_prefs"
-private const val K_URL = "m3u_url"
-private const val K_CACHE = "m3u_cache"
-private const val K_FMT = "stream_fmt"
-private const val K_FAVS = "roi_iptv_favs"
-private const val K_RECENTS = "roi_iptv_recents"
-private const val DEF_SB = "https://sxkxcxaxlotkuqysndll.supabase.co"
-private const val PORTAL = "https://d7oomqqwweerrrr-sudo.github.io/NuvioTV/iptv.html"
+      <label>صيغة التشغيل المفضّلة</label>
+      <div class="fmt-row">
+        <button type="button" class="fmt-btn active" id="fmtHls">HLS (.m3u8) — أسرع للتلفزيون</button>
+        <button type="button" class="fmt-btn" id="fmtTs">TS (.ts)</button>
+      </div>
 
-private const val CAT_ALL = "__ALL__"
-private const val CAT_FAVS = "__FAVS__"
-private const val CAT_RECENTS = "__RECENTS__"
+      <button class="btn btn-test" id="testBtn" type="button">اختبار الاتصال وجلب التصنيفات</button>
+      <div id="statusBox" class="status-box hidden"></div>
 
-private fun sbUrl(): String {
-    val r = BuildConfig.SUPABASE_URL.trim().trimEnd('/')
-    return if (r.startsWith("http://") || r.startsWith("https://")) r else DEF_SB
-}
-private fun sbKey(): String = BuildConfig.SUPABASE_ANON_KEY.trim()
+      <div id="catsSection" class="cats-section hidden">
+        <label for="catSearch">التصنيفات (اختياري)</label>
+        <input id="catSearch" type="text" placeholder="ابحث عن تصنيف..." />
+        <div class="cats-head">
+          <span id="catsCount">لم يتم تحديد تصنيف — ستظهر كلها</span>
+          <div class="cats-actions">
+            <button type="button" class="link-btn" id="selectAllBtn">تحديد الكل</button>
+            <button type="button" class="link-btn" id="clearCatsBtn">مسح</button>
+          </div>
+        </div>
+        <div id="catsList" class="cats-list"></div>
+      </div>
 
-private fun loadSet(prefs: android.content.SharedPreferences, key: String): List<String> =
-    prefs.getString(key, "").orEmpty().split("\n").filter { it.isNotBlank() }
+      <button class="btn btn-submit" id="submitBtn" type="submit">إرسال إلى التلفزيون</button>
+      <div class="msg" id="msg"></div>
+      <div class="hint">ملاحظة: Roi TV هو مشغّل فقط ولا يوفّر قنوات. استخدم فقط قوائم وروابط مصرّح بها.</div>
+    </form>
+  </div>
 
-private fun saveSet(prefs: android.content.SharedPreferences, key: String, items: List<String>) {
-    prefs.edit().putString(key, items.take(80).joinToString("\n")).apply()
-}
+  <script>
+    const SUPABASE_URL = "https://sxkxcxaxlotkuqysndll.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_HoYD4ILZo5Ut_ofHCgGe3A_0Jejngfd";
 
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
-    val ctx = LocalContext.current
-    val prefs = remember(ctx) { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
-    val scope = rememberCoroutineScope()
+    const params = new URLSearchParams(window.location.search);
+    const code = (params.get("code") || "").trim();
+    const codePill = document.getElementById("codePill");
+    const msg = document.getElementById("msg");
+    const statusBox = document.getElementById("statusBox");
+    const testBtn = document.getElementById("testBtn");
+    const submitBtn = document.getElementById("submitBtn");
+    const catsSection = document.getElementById("catsSection");
+    const catsList = document.getElementById("catsList");
+    const catsCount = document.getElementById("catsCount");
+    const catSearch = document.getElementById("catSearch");
 
-    var savedUrl by remember { mutableStateOf(prefs.getString(K_URL, "").orEmpty()) }
-    var channels by remember { mutableStateOf<List<RoiIptvChannel>>(emptyList()) }
-    var selectedCat by remember { mutableStateOf(CAT_ALL) }
-    var query by remember { mutableStateOf("") }
-    var loading by remember { mutableStateOf(false) }
-    var err by remember { mutableStateOf<String?>(null) }
-    var showSetup by remember { mutableStateOf(savedUrl.isBlank()) }
-    var streamFmt by remember { mutableStateOf(prefs.getString(K_FMT, "m3u8").orEmpty().ifBlank { "m3u8" }) }
+    codePill.textContent = code ? code : "بدون رمز";
 
-    var favUrls by remember { mutableStateOf(loadSet(prefs, K_FAVS).toSet()) }
-    var recentUrls by remember { mutableStateOf(loadSet(prefs, K_RECENTS)) }
-    var previewChannel by remember { mutableStateOf<RoiIptvChannel?>(null) }
+    let mode = "xtream";
+    let format = "hls";
+    let categories = []; // { id, name }
+    const selected = new Set();
 
-    var qrNonce by remember { mutableIntStateOf(0) }
-    var qrCode by remember { mutableStateOf<String?>(null) }
-    var qrBmp by remember { mutableStateOf<Bitmap?>(null) }
-    var qrStatus by remember { mutableStateOf("جاري تجهيز الباركود...") }
-    var qrErr by remember { mutableStateOf<String?>(null) }
+    const tabXtream = document.getElementById("tabXtream");
+    const tabM3u = document.getElementById("tabM3u");
+    const xtreamFields = document.getElementById("xtreamFields");
+    const m3uFields = document.getElementById("m3uFields");
+    const fmtHls = document.getElementById("fmtHls");
+    const fmtTs = document.getElementById("fmtTs");
 
-    fun toggleFav(ch: RoiIptvChannel) {
-        val next = if (favUrls.contains(ch.url)) favUrls - ch.url else favUrls + ch.url
-        favUrls = next
-        saveSet(prefs, K_FAVS, next.toList())
+    function resetTest() {
+      statusBox.classList.add("hidden");
+      catsSection.classList.add("hidden");
+      categories = [];
+      selected.clear();
+      catsList.innerHTML = "";
     }
 
-    fun play(ch: RoiIptvChannel) {
-        val nextRecent = listOf(ch.url) + recentUrls.filter { it != ch.url }
-        recentUrls = nextRecent.take(40)
-        saveSet(prefs, K_RECENTS, recentUrls)
-        onPlayChannel(applyFmt(ch.url, streamFmt), ch.name, ch.logo)
+    const fmtSection = fmtHls.parentElement;
+    const fmtLabel = fmtSection.previousElementSibling;
+    tabXtream.onclick = () => {
+      mode = "xtream";
+      tabXtream.classList.add("active");
+      tabM3u.classList.remove("active");
+      xtreamFields.classList.remove("hidden");
+      m3uFields.classList.add("hidden");
+      fmtSection.classList.remove("hidden");
+      if (fmtLabel) fmtLabel.classList.remove("hidden");
+      testBtn.textContent = "اختبار الاتصال وجلب التصنيفات";
+      submitBtn.textContent = "إرسال إلى التلفزيون";
+      resetTest();
+    };
+    tabM3u.onclick = () => {
+      mode = "addon";
+      tabM3u.classList.add("active");
+      tabXtream.classList.remove("active");
+      m3uFields.classList.remove("hidden");
+      xtreamFields.classList.add("hidden");
+      fmtSection.classList.add("hidden");
+      if (fmtLabel) fmtLabel.classList.add("hidden");
+      testBtn.textContent = "فحص رابط الإضافة (manifest.json)";
+      submitBtn.textContent = "تفعيل وإرسال الإضافة للتلفزيون";
+      resetTest();
+    };
+    fmtHls.onclick = () => {
+      format = "hls";
+      fmtHls.classList.add("active");
+      fmtTs.classList.remove("active");
+    };
+    fmtTs.onclick = () => {
+      format = "ts";
+      fmtTs.classList.add("active");
+      fmtHls.classList.remove("active");
+    };
+
+    function showMsg(text, type) {
+      msg.textContent = text;
+      msg.className = "msg " + (type || "");
+    }
+    function showStatus(text, isErr) {
+      statusBox.textContent = text;
+      statusBox.className = "status-box" + (isErr ? " err" : "");
     }
 
-    fun load(url: String) {
-        val u = url.trim()
-        if (u.isBlank()) { err = "الرابط غير صالح."; return }
-        loading = true; err = null
-        scope.launch {
-            val res = withContext(Dispatchers.IO) {
-                runCatching {
-                    val (cleanUrl, selectedCats) = extractRoiCats(u)
-                    val xt = parseXtreamParams(cleanUrl)
-                    val fmt = xt?.fourth ?: streamFmt
-                    val (list, cacheRaw) = if (xt != null) {
-                        val apiRes = runCatching { fetchXtreamApi(xt.host, xt.user, xt.pass, fmt, selectedCats) }
-                        val apiList = apiRes.getOrNull()
-                        if (!apiList.isNullOrEmpty()) {
-                            apiList to toM3uCache(apiList)
-                        } else {
-                            val apiErr = apiRes.exceptionOrNull()?.message ?: "فارغ"
-                            val fallback = runCatching { fetchText(cleanUrl) }
-                            val raw = fallback.getOrNull()
-                            if (raw.isNullOrBlank()) {
-                                val m3uErr = fallback.exceptionOrNull()?.message ?: "فشل"
-                                error("API: $apiErr | M3U: $m3uErr")
-                            }
-                            val parsed = filterByGroups(parseM3u(raw), selectedCats)
-                            parsed to toM3uCache(parsed)
-                        }
-                    } else {
-                        val raw = fetchText(cleanUrl)
-                        val parsed = filterByGroups(parseM3u(raw), selectedCats)
-                        parsed to toM3uCache(parsed)
-                    }
-                    if (list.isEmpty()) error("القائمة فارغة أو الرابط غير صالح.")
-                    prefs.edit().putString(K_URL, u).putString(K_CACHE, cacheRaw.take(400_000)).apply()
-                    list
-                }
-            }
-            loading = false
-            res.onSuccess { list ->
-                val newFmt = parseXtreamParams(extractRoiCats(u).first)?.fourth
-                if (newFmt != null) {
-                    streamFmt = newFmt
-                    prefs.edit().putString(K_FMT, newFmt).apply()
-                }
-                savedUrl = u
-                channels = list
-                selectedCat = CAT_ALL
-                previewChannel = list.firstOrNull()
-                showSetup = false
-                qrErr = null
-            }.onFailure { e ->
-                val m = e.message ?: "تعذّر تحميل القائمة."; err = m; qrErr = m
-            }
+    function normalizeHost(raw) {
+      let h = raw.trim().replace(/\/+$/, "");
+      if (h && !/^https?:\/\//i.test(h)) h = "http://" + h;
+      return h;
+    }
+
+    function updateCount() {
+      catsCount.textContent = selected.size === 0
+        ? `لم يتم تحديد تصنيف — ستظهر كلها (${categories.length})`
+        : `تم اختيار ${selected.size} من ${categories.length} تصنيف`;
+    }
+
+    function renderCats() {
+      const q = catSearch.value.trim().toLowerCase();
+      catsList.innerHTML = "";
+      const list = categories.filter(c => !q || c.name.toLowerCase().includes(q));
+      for (const c of list) {
+        const row = document.createElement("label");
+        row.className = "cat-item";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = selected.has(c.id);
+        cb.onchange = () => {
+          if (cb.checked) selected.add(c.id);
+          else selected.delete(c.id);
+          updateCount();
+        };
+        const span = document.createElement("span");
+        span.textContent = c.name;
+        row.appendChild(cb);
+        row.appendChild(span);
+        catsList.appendChild(row);
+      }
+      updateCount();
+    }
+
+    catSearch.oninput = renderCats;
+    document.getElementById("selectAllBtn").onclick = () => {
+      const q = catSearch.value.trim().toLowerCase();
+      categories.filter(c => !q || c.name.toLowerCase().includes(q)).forEach(c => selected.add(c.id));
+      renderCats();
+    };
+    document.getElementById("clearCatsBtn").onclick = () => {
+      selected.clear();
+      renderCats();
+    };
+
+    testBtn.onclick = async () => {
+      showMsg("");
+      resetTest();
+      testBtn.disabled = true;
+      testBtn.textContent = "جاري الفحص...";
+      try {
+        if (mode === "xtream") {
+          const host = normalizeHost(document.getElementById("xtreamHost").value);
+          const user = document.getElementById("xtreamUser").value.trim();
+          const pass = document.getElementById("xtreamPass").value;
+          if (!host || !user || !pass) throw new Error("أكمل جميع بيانات Xtream أولاً.");
+
+          const eu = encodeURIComponent(user);
+          const ep = encodeURIComponent(pass);
+          const infoRes = await fetch(`${host}/player_api.php?username=${eu}&password=${ep}`);
+          if (!infoRes.ok) throw new Error(`السيرفر رفض الطلب (HTTP ${infoRes.status}).`);
+          const info = await infoRes.json();
+          const ui = info && info.user_info;
+          if (!ui || String(ui.auth) === "0") throw new Error("بيانات الدخول غير صحيحة أو الاشتراك غير فعّال.");
+
+          const exp = ui.exp_date && Number(ui.exp_date) > 0
+            ? new Date(Number(ui.exp_date) * 1000).toISOString().slice(0, 10)
+            : "غير محدد";
+          const active = ui.active_cons ?? "0";
+          const maxC = ui.max_connections ?? "؟";
+
+          const catRes = await fetch(`${host}/player_api.php?username=${eu}&password=${ep}&action=get_live_categories`);
+          const catJson = catRes.ok ? await catRes.json() : [];
+          categories = Array.isArray(catJson)
+            ? catJson.map(c => ({ id: String(c.category_id || "").trim(), name: String(c.category_name || "").trim() }))
+                .filter(c => c.id && c.name)
+            : [];
+
+          showStatus(`متصل! الحالة: ${ui.status || "Active"} · الانتهاء: ${exp} · الاتصالات: ${active}/${maxC} · التصنيفات: ${categories.length}`);
+          if (categories.length) {
+            catsSection.classList.remove("hidden");
+            renderCats();
+          }
+        } else {
+          let url = document.getElementById("m3uUrl").value.trim();
+          if (!url) throw new Error("أدخل رابط manifest.json أولاً.");
+          if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+          if (!url.toLowerCase().includes("manifest.json")) {
+            url = url.replace(/\/+$/, "") + "/manifest.json";
+          }
+          const res = await fetch(url);
+          if (!res.ok) throw new Error(`تعذّر فتح الإضافة (HTTP ${res.status}).`);
+          const data = await res.json();
+          if (!data || !data.id || !data.name) {
+            throw new Error("الرابط لا يحتوي ملف manifest.json صالح.");
+          }
+          const catCount = Array.isArray(data.catalogs) ? data.catalogs.length : 0;
+          showStatus(`الإضافة صالحة! الاسم: ${data.name} · الإصدار: ${data.version || "—"} · الكتالوجات: ${catCount}`);
         }
-    }
+      } catch (err) {
+        const extra = (location.protocol === "https:" && /^http:\/\//i.test(document.getElementById("xtreamHost").value.trim() || document.getElementById("m3uUrl").value.trim())) ? " (المتصفح يمنع فحص روابط http من صفحة https — تقدر تضغط إرسال للتلفزيون مباشرة)" : ""; showStatus("فشل الاتصال: " + err.message + extra, true);
+      } finally {
+        testBtn.disabled = false;
+        testBtn.textContent = mode === "addon" ? "فحص رابط الإضافة (manifest.json)" : "اختبار الاتصال وجلب التصنيفات";
+      }
+    };
 
-    LaunchedEffect(Unit) {
-        prefs.getString(K_CACHE, null)?.takeIf { it.isNotBlank() }?.let { cached ->
-            val p = withContext(Dispatchers.Default) { parseM3u(cached) }
-            if (p.isNotEmpty()) {
-                channels = p
-                previewChannel = p.firstOrNull()
-                showSetup = false
-            }
+    document.getElementById("iptvForm").onsubmit = async (e) => {
+      e.preventDefault();
+      if (!code) return showMsg("افتح الصفحة عن طريق مسح الباركود من التلفزيون.", "err");
+
+      let finalUrl = "";
+      const catsParam = selected.size > 0
+        ? `&roi_cats=${encodeURIComponent(Array.from(selected).join(","))}`
+        : "";
+
+      if (mode === "addon") {
+        let addonUrl = document.getElementById("m3uUrl").value.trim();
+        if (!addonUrl) return showMsg("أدخل رابط الإضافة (manifest.json) أولاً.", "err");
+        if (!/^https?:\/\//i.test(addonUrl)) addonUrl = "https://" + addonUrl;
+        finalUrl = "roi-addon:" + addonUrl;
+      } else {
+        const host = normalizeHost(document.getElementById("xtreamHost").value);
+        const user = document.getElementById("xtreamUser").value.trim();
+        const pass = document.getElementById("xtreamPass").value;
+        if (!host || !user || !pass) return showMsg("أكمل جميع بيانات Xtream.", "err");
+        const out = format === "hls" ? "m3u8" : "ts";
+        finalUrl = `${host}/get.php?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}&type=m3u_plus&output=${out}${catsParam}`;
+      }
+
+      submitBtn.disabled = true;
+      showMsg("جاري الإرسال إلى التلفزيون...");
+
+      try {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/roi_submit_iptv_qr`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "apikey": SUPABASE_ANON_KEY,
+            "Authorization": "Bearer " + SUPABASE_ANON_KEY
+          },
+          body: JSON.stringify({
+            p_code: code,
+            p_m3u_url: finalUrl
+          })
+        });
+        if (!res.ok) {
+          const errText = await res.text();
+          throw new Error(errText || ("HTTP " + res.status));
         }
-        if (savedUrl.isNotBlank() && channels.isEmpty()) load(savedUrl)
-    }
-
-    LaunchedEffect(showSetup, qrNonce) {
-        if (!showSetup) return@LaunchedEffect
-        qrCode = null; qrBmp = null; qrErr = null; qrStatus = "جاري تجهيز الباركود..."
-        val key = sbKey()
-        if (key.isBlank()) { qrErr = "مفتاح Supabase غير مضبوط."; return@LaunchedEffect }
-        val created = withContext(Dispatchers.IO) { runCatching { createQr(sbUrl(), key) } }
-        val code = created.getOrNull()
-        if (code.isNullOrBlank()) { qrErr = created.exceptionOrNull()?.message ?: "تعذّر إنشاء الباركود."; return@LaunchedEffect }
-        val link = "$PORTAL?code=${withContext(Dispatchers.Default) { URLEncoder.encode(code, "UTF-8") }}"
-        qrBmp = withContext(Dispatchers.Default) { runCatching { QrCodeGenerator.generate(link, 512, 2) }.getOrNull() }
-        qrCode = code
-        qrStatus = "امسح الباركود بجوالك لإضافة اشتراكك"
-        repeat(200) {
-            delay(3000)
-            val polled = withContext(Dispatchers.IO) { runCatching { pollQr(sbUrl(), key, code) }.getOrNull() }
-            if (!polled.isNullOrBlank()) { qrStatus = "تم استلام القائمة! جاري التحميل..."; load(polled); return@LaunchedEffect }
-        }
-        qrStatus = "انتهت صلاحية الرمز، اضغط تجديد الباركود."
-    }
-
-    BackHandler { if (showSetup && channels.isNotEmpty()) showSetup = false else onClose() }
-
-    val groupCounts = remember(channels) {
-        channels.groupingBy { it.group.ifBlank { "عام" } }.eachCount().entries.sortedBy { it.key }
-    }
-    val recentCount = remember(channels, recentUrls) {
-        val set = recentUrls.toSet()
-        channels.count { set.contains(it.url) }
-    }
-    val filtered = remember(channels, selectedCat, query, favUrls, recentUrls) {
-        val q = query.trim().lowercase()
-        val base = when (selectedCat) {
-            CAT_ALL -> channels
-            CAT_FAVS -> channels.filter { favUrls.contains(it.url) }
-            CAT_RECENTS -> {
-                val map = channels.associateBy { it.url }
-                recentUrls.mapNotNull { map[it] }
-            }
-            else -> channels.filter { it.group.ifBlank { "عام" } == selectedCat }
-        }
-        if (q.isEmpty()) base else base.filter { it.name.lowercase().contains(q) || it.group.lowercase().contains(q) }
-    }
-
-    LaunchedEffect(filtered) {
-        if (previewChannel == null || (filtered.isNotEmpty() && filtered.none { it.url == previewChannel?.url })) {
-            previewChannel = filtered.firstOrNull()
-        }
-    }
-
-    Box(
-        modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(BgTop, BgBot)))
-            .padding(horizontal = 24.dp, vertical = 16.dp)
-    ) {
-        Column(Modifier.fillMaxSize()) {
-            // Top Header Bar
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    BrandWordmark()
-                    Column {
-                        Text("بث مباشر", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text(
-                            if (channels.isNotEmpty()) "${filtered.size} قناة" else "ربط بالباركود فقط",
-                            color = Muted,
-                            fontSize = 12.sp
-                        )
-                    }
-                    if (!showSetup && channels.isNotEmpty()) {
-                        Spacer(Modifier.width(8.dp))
-                        RoiInput(query, { query = it }, "ابحث عن قناة...", Modifier.width(230.dp))
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (savedUrl.isNotBlank() && !showSetup) {
-                        PillBtn(if (streamFmt == "m3u8") "HLS" else "TS", true) {
-                            val next = if (streamFmt == "m3u8") "ts" else "m3u8"
-                            streamFmt = next
-                            prefs.edit().putString(K_FMT, next).apply()
-                        }
-                        PillBtn(if (loading) "تحديث..." else "تحديث", false) { if (!loading) load(savedUrl) }
-                    }
-                    PillBtn(if (showSetup && channels.isNotEmpty()) "إلغاء" else "تغيير القائمة (QR)", showSetup) {
-                        showSetup = !(showSetup && channels.isNotEmpty())
-                    }
-                    PillBtn("رجوع", false, onClick = onClose)
-                }
-            }
-
-            Spacer(Modifier.height(14.dp))
-
-            if (showSetup) {
-                SetupPanel(
-                    qrCode = qrCode,
-                    qrBmp = qrBmp,
-                    qrStatus = qrStatus,
-                    qrErr = qrErr,
-                    loading = loading,
-                    onRefresh = { qrNonce++ },
-                    onClear = if (savedUrl.isNotBlank()) ({
-                        prefs.edit().clear().apply()
-                        savedUrl = ""
-                        channels = emptyList()
-                        favUrls = emptySet()
-                        recentUrls = emptyList()
-                        previewChannel = null
-                        err = null
-                        qrErr = null
-                        qrNonce++
-                    }) else null
-                )
-            } else {
-                err?.takeIf { it.isNotBlank() }?.let {
-                    Text(it, color = Color(0xFFFF6E6E), fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
-                }
-                // Classic 3-Column IPTV Layout (Categories | Channels | Preview)
-                Row(
-                    Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    // Column 1: Categories
-                    Column(
-                        Modifier
-                            .width(235.dp)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(PanelBg)
-                            .border(1.dp, BorderSub, RoundedCornerShape(14.dp))
-                            .padding(8.dp)
-                    ) {
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            item {
-                                CatRow("الكل", channels.size, selectedCat == CAT_ALL) { selectedCat = CAT_ALL }
-                            }
-                            item {
-                                CatRow("المفضلة ★", favUrls.size, selectedCat == CAT_FAVS) { selectedCat = CAT_FAVS }
-                            }
-                            item {
-                                CatRow("شوهدت مؤخراً", recentCount, selectedCat == CAT_RECENTS) { selectedCat = CAT_RECENTS }
-                            }
-                            item {
-                                Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(BorderSub))
-                            }
-                            items(groupCounts) { (gName, count) ->
-                                CatRow(gName, count, selectedCat == gName) { selectedCat = gName }
-                            }
-                        }
-                    }
-
-                    // Column 2: Numbered Channel List
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(PanelBg)
-                            .border(1.dp, BorderSub, RoundedCornerShape(14.dp))
-                            .padding(8.dp)
-                    ) {
-                        if (filtered.isEmpty()) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Text(
-                                    if (loading) "جاري تحميل القنوات..." else "لا توجد قنوات في هذا القسم",
-                                    color = Muted,
-                                    fontSize = 14.sp
-                                )
-                            }
-                        } else {
-                            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                itemsIndexed(filtered, key = { idx, ch -> "${idx}_${ch.url}" }) { idx, ch ->
-                                    ChannelListRow(
-                                        index = idx + 1,
-                                        ch = ch,
-                                        isSelected = previewChannel?.url == ch.url,
-                                        isFav = favUrls.contains(ch.url),
-                                        onFocus = { previewChannel = ch },
-                                        onClick = { play(ch) }
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Column 3: Preview & Controls
-                    val pCh = previewChannel
-                    Column(
-                        Modifier
-                            .width(290.dp)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(PanelBg)
-                            .border(1.dp, BorderSub, RoundedCornerShape(14.dp))
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(175.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xFF0A0812))
-                                    .border(1.dp, BorderSub, RoundedCornerShape(12.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (pCh != null && !pCh.logo.isNullOrBlank()) {
-                                    AsyncImage(
-                                        model = pCh.logo,
-                                        contentDescription = pCh.name,
-                                        contentScale = ContentScale.Fit,
-                                        modifier = Modifier.fillMaxSize().padding(18.dp)
-                                    )
-                                } else {
-                                    Text(
-                                        text = pCh?.name?.take(3)?.uppercase() ?: "TV",
-                                        color = Ring,
-                                        fontSize = 34.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                            if (pCh != null) {
-                                Text(
-                                    text = pCh.name,
-                                    color = Color.White,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Box(
-                                    Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Violet.copy(0.25f))
-                                        .border(1.dp, Ring.copy(0.45f), RoundedCornerShape(8.dp))
-                                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                                ) {
-                                    Text(
-                                        text = pCh.group.ifBlank { "عام" },
-                                        color = Lav,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            } else {
-                                Text("اختر قناة للمعاينة", color = Muted, fontSize = 14.sp)
-                            }
-                        }
-
-                        if (pCh != null) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PillBtn("▶ تشغيل القناة", true, Modifier.fillMaxWidth()) { play(pCh) }
-                                val isFav = favUrls.contains(pCh.url)
-                                PillBtn(
-                                    if (isFav) "★ إزالة من المفضلة" else "☆ إضافة إلى المفضلة",
-                                    isFav,
-                                    Modifier.fillMaxWidth()
-                                ) { toggleFav(pCh) }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun SetupPanel(
-    qrCode: String?,
-    qrBmp: Bitmap?,
-    qrStatus: String,
-    qrErr: String?,
-    loading: Boolean,
-    onRefresh: () -> Unit,
-    onClear: (() -> Unit)?
-) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Row(
-            Modifier
-                .fillMaxWidth(0.88f)
-                .clip(RoundedCornerShape(22.dp))
-                .background(CardBg)
-                .border(1.dp, BorderSub, RoundedCornerShape(22.dp))
-                .padding(32.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(36.dp)
-        ) {
-            Box(
-                Modifier
-                    .size(230.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(if (qrBmp != null) Color.White else Color(0xFF231D38))
-                    .border(2.dp, Ring.copy(0.65f), RoundedCornerShape(18.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                if (qrBmp != null) {
-                    Image(qrBmp.asImageBitmap(), "QR", Modifier.fillMaxSize().padding(12.dp), contentScale = ContentScale.Fit)
-                } else {
-                    Text(
-                        if (!qrErr.isNullOrBlank()) "تعذّر التوليد" else "جاري التحضير...",
-                        color = Lav,
-                        fontSize = 14.sp,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("ربط اشتراك القنوات بالباركود", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    "1. وجّه كاميرا جوالك نحو الباركود.\n2. أدخل بيانات اشتراكك في الصفحة.\n3. اضغط إرسال وستظهر قنواتك هنا تلقائيًا.",
-                    color = Lav,
-                    fontSize = 15.sp,
-                    lineHeight = 24.sp
-                )
-                qrCode?.let {
-                    Text("الرمز: $it", color = Ring, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                }
-                Text(if (loading) "جاري تحميل القنوات..." else qrStatus, color = Muted, fontSize = 13.sp)
-                qrErr?.takeIf { it.isNotBlank() }?.let {
-                    Text(it, color = Color(0xFFFF6E6E), fontSize = 13.sp)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PillBtn("تجديد الباركود", true, onClick = onRefresh)
-                    if (onClear != null) PillBtn("مسح القائمة", false, onClick = onClear)
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun CatRow(title: String, count: Int, active: Boolean, onClick: () -> Unit) {
-    val sh = RoundedCornerShape(9.dp)
-    Surface(
-        onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(sh),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (active) Violet.copy(0.65f) else RowBg,
-            focusedContainerColor = Violet,
-            contentColor = if (active) Color.White else Lav,
-            focusedContentColor = Color.White
-        ),
-        border = ClickableSurfaceDefaults.border(
-            border = Border(BorderStroke(1.dp, if (active) Ring else BorderSub), shape = sh),
-            focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = sh)
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = title,
-                fontSize = 13.sp,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(end = 8.dp)
-            )
-            Text(
-                text = count.toString(),
-                color = if (active) Color.White else Muted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun ChannelListRow(
-    index: Int,
-    ch: RoiIptvChannel,
-    isSelected: Boolean,
-    isFav: Boolean,
-    onFocus: () -> Unit,
-    onClick: () -> Unit
-) {
-    val sh = RoundedCornerShape(9.dp)
-    Surface(
-        onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(sh),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (isSelected) Violet.copy(0.32f) else RowBg,
-            focusedContainerColor = Violet.copy(0.75f),
-            contentColor = Lav,
-            focusedContentColor = Color.White
-        ),
-        border = ClickableSurfaceDefaults.border(
-            border = Border(BorderStroke(1.dp, if (isSelected) Ring else BorderSub), shape = sh),
-            focusedBorder = Border(BorderStroke(2.dp, Ring), shape = sh)
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.015f),
-        modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) onFocus() }
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = index.toString(),
-                color = if (isSelected) Color.White else Muted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.width(34.dp),
-                textAlign = TextAlign.Center
-            )
-            Box(
-                Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(Color(0xFF0E0B18)),
-                contentAlignment = Alignment.Center
-            ) {
-                if (!ch.logo.isNullOrBlank()) {
-                    AsyncImage(ch.logo, ch.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(3.dp))
-                } else {
-                    Text(ch.name.take(2).uppercase(), color = Ring, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-            Text(
-                text = ch.name,
-                fontSize = 14.sp,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            if (isFav) {
-                Text("★", color = Ring, fontSize = 14.sp)
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun PillBtn(label: String, active: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val sh = RoundedCornerShape(10.dp)
-    Surface(
-        onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(sh),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (active) Violet.copy(0.65f) else Color(0xFF1E192E),
-            focusedContainerColor = Violet,
-            contentColor = if (active) Color.White else Lav,
-            focusedContentColor = Color.White
-        ),
-        border = ClickableSurfaceDefaults.border(
-            border = Border(BorderStroke(1.dp, if (active) Ring else BorderSub), shape = sh),
-            focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = sh)
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
-        modifier = modifier
-    ) {
-        Box(Modifier.padding(horizontal = 16.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
-            Text(label, fontSize = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
-        }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun RoiInput(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, isPwd: Boolean = false) {
-    var f by remember { mutableStateOf(false) }
-    val bd by animateColorAsState(if (f) Ring else BorderSub, tween(140), label = "ib")
-    Box(
-        modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF120F1D))
-            .border(1.5.dp, bd, RoundedCornerShape(10.dp))
-            .onFocusChanged { f = it.isFocused }
-            .padding(horizontal = 14.dp, vertical = 9.dp)
-    ) {
-        if (value.isEmpty()) Text(hint, color = Muted.copy(0.65f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        BasicTextField(
-            value,
-            onChange,
-            singleLine = true,
-            cursorBrush = SolidColor(Ring),
-            visualTransformation = if (isPwd) PasswordVisualTransformation() else VisualTransformation.None,
-            keyboardOptions = if (isPwd) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default,
-            textStyle = TextStyle(color = Color.White, fontSize = 13.sp),
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
-
-private val RoiDohDns: Dns = object : Dns {
-    override fun lookup(hostname: String): List<InetAddress> = try {
-        Dns.SYSTEM.lookup(hostname).sortedBy { if (it is Inet4Address) 0 else 1 }
-    } catch (e: UnknownHostException) {
-        resolveDoh(hostname) ?: throw e
-    }
-}
-
-private fun resolveDoh(host: String): List<InetAddress>? = runCatching {
-    val c = (URL("https://1.1.1.1/dns-query?name=${URLEncoder.encode(host, "UTF-8")}&type=A").openConnection() as HttpURLConnection).apply {
-        connectTimeout = 8_000; readTimeout = 8_000; setRequestProperty("Accept", "application/dns-json")
-    }
-    try {
-        if (c.responseCode !in 200..299) return null
-        val ans = JSONObject(c.inputStream.bufferedReader().use { it.readText() }).optJSONArray("Answer") ?: return null
-        buildList {
-            for (i in 0 until ans.length()) {
-                val o = ans.optJSONObject(i) ?: continue
-                if (o.optInt("type") == 1) o.optString("data").trim().takeIf { it.isNotBlank() }?.let { add(InetAddress.getByName(it)) }
-            }
-        }.takeIf { it.isNotEmpty() }
-    } finally { c.disconnect() }
-}.getOrNull()
-
-private val Http by lazy { OkHttpClient.Builder().dns(RoiDohDns).followRedirects(true).followSslRedirects(true).connectTimeout(15, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).build() }
-private val JsonType = "application/json; charset=utf-8".toMediaType()
-
-private fun rpc(base: String, key: String, name: String, body: String): String {
-    val req = Request.Builder().url("$base/rest/v1/rpc/$name").post(body.toRequestBody(JsonType))
-        .header("apikey", key).header("Authorization", "Bearer $key").header("Accept", "application/json").build()
-    Http.newCall(req).execute().use { r ->
-        val t = r.body?.string().orEmpty()
-        if (!r.isSuccessful) error("HTTP ${r.code}: ${t.take(180)}")
-        return t.trim()
-    }
-}
-
-private fun createQr(base: String, key: String): String {
-    val raw = rpc(base, key, "roi_create_iptv_qr", "{}")
-    if (raw.isBlank()) error("لم يرجع السيرفر رمز الجلسة.")
-    fun pick(o: JSONObject) = listOf("code", "token", "session_code", "qr_code", "id").firstNotNullOfOrNull { o.optString(it).takeIf { v -> v.isNotBlank() } }
-    return when {
-        raw.startsWith("\"") -> raw.trim('"')
-        raw.startsWith("{") -> pick(JSONObject(raw)) ?: error("تعذّر قراءة الرمز.")
-        raw.startsWith("[") -> JSONArray(raw).optJSONObject(0)?.let(::pick) ?: error("تعذّر قراءة الرمز.")
-        else -> raw
-    }
-}
-
-private fun pollQr(base: String, key: String, code: String): String? {
-    val raw = rpc(base, key, "roi_poll_iptv_qr", JSONObject().put("p_code", code).toString())
-    if (raw.isBlank() || raw == "null" || raw == "[]" || raw == "{}") return null
-    val o = when { raw.startsWith("{") -> JSONObject(raw); raw.startsWith("[") -> JSONArray(raw).optJSONObject(0); else -> null } ?: return null
-    listOf("m3u_url", "playlist_url", "url").firstNotNullOfOrNull { o.optString(it).trim().takeIf { v -> v.isNotBlank() && v != "null" } }?.let { return it }
-    val h = listOf("xtream_host", "host", "server").firstNotNullOfOrNull { o.optString(it).trim().takeIf { v -> v.isNotBlank() && v != "null" } }.orEmpty()
-    val u = listOf("xtream_user", "username", "user").firstNotNullOfOrNull { o.optString(it).trim().takeIf { v -> v.isNotBlank() && v != "null" } }.orEmpty()
-    val p = listOf("xtream_pass", "password", "pass").firstNotNullOfOrNull { o.optString(it).takeIf { v -> v.isNotBlank() && v != "null" } }.orEmpty()
-    return if (h.isNotBlank() && u.isNotBlank() && p.isNotBlank()) xtreamUrl(h, u, p) else null
-}
-
-private fun xtreamUrl(host: String, user: String, pass: String): String {
-    val h = host.trim().trimEnd('/'); val u = user.trim(); val p = pass.trim()
-    if (h.isBlank() || u.isBlank() || p.isBlank()) return ""
-    val pre = if (h.startsWith("http://") || h.startsWith("https://")) h else "http://$h"
-    return "$pre/get.php?username=${URLEncoder.encode(u, "UTF-8")}&password=${URLEncoder.encode(p, "UTF-8")}&type=m3u_plus&output=ts"
-}
-
-private val IptvUserAgents = listOf(
-    "IPTVSmartersPlayer",
-    "VLC/3.0.18 LibVLC/3.0.18",
-    "Mozilla/5.0 (Linux; Android 11; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-)
-
-private fun fetchText(url: String): String {
-    var lastCode = 0
-    var lastSnippet = ""
-    for (ua in IptvUserAgents) {
-        val req = Request.Builder()
-            .url(url)
-            .header("User-Agent", ua)
-            .header("Accept", "application/json, text/plain, */*")
-            .build()
-        Http.newCall(req).execute().use { r ->
-            val body = r.body?.string().orEmpty()
-            if (r.isSuccessful) return body
-            lastCode = r.code
-            lastSnippet = body.replace(Regex("<[^>]*>"), " ").replace(Regex("\\s+"), " ").trim().take(120)
-            if (r.code != 403 && r.code != 401 && r.code != 406) error("HTTP ${r.code}: $lastSnippet")
-        }
-    }
-    error("رفض ($lastCode): ${lastSnippet.ifBlank { "بدون رسالة" }}")
-}
-
-private val LogoRe = Regex("""tvg-logo="([^"]*)"""")
-private val GroupRe = Regex("""group-title="([^"]*)"""")
-
-private fun parseM3u(raw: String): List<RoiIptvChannel> {
-    val out = mutableListOf<RoiIptvChannel>()
-    var name = ""; var logo: String? = null; var grp = "عام"
-    for (line in raw.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }) {
-        if (line.startsWith("#EXTINF", true)) {
-            val c = line.lastIndexOf(',')
-            name = if (c >= 0 && c + 1 < line.length) line.substring(c + 1).trim() else "قناة"
-            logo = LogoRe.find(line)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
-            grp = GroupRe.find(line)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() } ?: "عام"
-        } else if (!line.startsWith("#")) {
-            if (line.startsWith("http://", true) || line.startsWith("https://", true)) out.add(RoiIptvChannel(name.ifBlank { "قناة ${out.size + 1}" }, line, logo, grp))
-            name = ""; logo = null; grp = "عام"
-        }
-    }
-    return out
-}
-
-private data class XtParams(val host: String, val user: String, val pass: String, val fourth: String)
-
-private fun extractRoiCats(rawUrl: String): Pair<String, Set<String>> {
-    val idx = rawUrl.indexOf('?')
-    if (idx < 0) return rawUrl to emptySet()
-    val base = rawUrl.substring(0, idx)
-    val q = rawUrl.substring(idx + 1)
-    val kept = mutableListOf<String>()
-    val cats = mutableSetOf<String>()
-    for (part in q.split("&")) {
-        if (part.isBlank()) continue
-        val eq = part.indexOf('=')
-        val k = if (eq > 0) part.substring(0, eq) else part
-        val v = if (eq > 0) URLDecoder.decode(part.substring(eq + 1), "UTF-8") else ""
-        if (k.equals("roi_cats", ignoreCase = true)) {
-            v.split(",").map { it.trim() }.filter { it.isNotBlank() }.forEach { cats.add(it) }
-        } else kept.add(part)
-    }
-    return (if (kept.isEmpty()) base else "$base?${kept.joinToString("&")}") to cats
-}
-
-private fun filterByGroups(list: List<RoiIptvChannel>, cats: Set<String>): List<RoiIptvChannel> =
-    if (cats.isEmpty()) list else list.filter { it.group in cats }.ifEmpty { list }
-
-private fun applyFmt(url: String, fmt: String): String =
-    if (url.contains("/live/") && (url.endsWith(".m3u8") || url.endsWith(".ts")))
-        url.replace(Regex("""\.(m3u8|ts)$"""), ".$fmt")
-    else url
-
-private fun parseXtreamParams(url: String): XtParams? {
-    if (!url.contains("/get.php?", ignoreCase = true)) return null
-    return runCatching {
-        val u = URL(url)
-        val port = if (u.port > 0) ":${u.port}" else ""
-        val host = "${u.protocol}://${u.host}$port"
-        val q = u.query.orEmpty().split("&").mapNotNull { part ->
-            val eq = part.indexOf('=')
-            if (eq > 0) part.substring(0, eq) to URLDecoder.decode(part.substring(eq + 1), "UTF-8") else null
-        }.toMap()
-        val user = q["username"].orEmpty().trim()
-        val pass = q["password"].orEmpty()
-        val out = if (q["output"].equals("ts", ignoreCase = true)) "ts" else "m3u8"
-        if (user.isBlank() || pass.isBlank()) null else XtParams(host, user, pass, out)
-    }.getOrNull()
-}
-
-private fun fetchXtreamApi(host: String, user: String, pass: String, fmt: String, selectedCats: Set<String>): List<RoiIptvChannel> {
-    val eu = URLEncoder.encode(user, "UTF-8")
-    val ep = URLEncoder.encode(pass, "UTF-8")
-    val catsMap = mutableMapOf<String, String>()
-    runCatching {
-        val cText = fetchText("$host/player_api.php?username=$eu&password=$ep&action=get_live_categories")
-        val cArr = JSONArray(cText)
-        for (i in 0 until cArr.length()) {
-            val o = cArr.optJSONObject(i) ?: continue
-            val id = o.optString("category_id").trim()
-            val nm = o.optString("category_name").trim()
-            if (id.isNotBlank() && nm.isNotBlank()) catsMap[id] = nm
-        }
-    }
-    val sText = fetchText("$host/player_api.php?username=$eu&password=$ep&action=get_live_streams")
-    val sArr = JSONArray(sText)
-    val out = mutableListOf<RoiIptvChannel>()
-    for (i in 0 until sArr.length()) {
-        val o = sArr.optJSONObject(i) ?: continue
-        val cid = o.optString("category_id").trim()
-        if (selectedCats.isNotEmpty() && cid !in selectedCats) continue
-        val sid = o.optString("stream_id").trim()
-        if (sid.isBlank()) continue
-        val nm = o.optString("name").trim().ifBlank { "قناة ${out.size + 1}" }
-        val logo = o.optString("stream_icon").trim().takeIf { it.startsWith("http") }
-        val grp = catsMap[cid] ?: "عام"
-        out.add(RoiIptvChannel(nm, "$host/live/$eu/$ep/$sid.$fmt", logo, grp))
-    }
-    return out
-}
-
-private fun toM3uCache(list: List<RoiIptvChannel>): String = buildString {
-    append("#EXTM3U\n")
-    for (ch in list) {
-        val lg = ch.logo?.replace("\"", "").orEmpty()
-        val gp = ch.group.replace("\"", "")
-        append("#EXTINF:-1 tvg-logo=\"$lg\" group-title=\"$gp\",${ch.name}\n${ch.url}\n")
-    }
-}
+        showMsg("تم الإرسال بنجاح! شوف شاشة التلفزيون الحين.", "ok");
+      } catch (err) {
+        showMsg("تعذّر الإرسال: " + err.message, "err");
+      } finally {
+        submitBtn.disabled = false;
+      }
+    };
+  </script>
+</body>
+</html>
