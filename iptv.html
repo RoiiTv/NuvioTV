@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Roi TV — ربط IPTV</title>
+  <style>
+    :root {
+      --bg-top: #141021;
+      --bg-bottom: #0a090f;
+      --card: #1a1628;
+      --border: #2d2742;
+      --violet: #8e52c4;
+      --violet-light: #a975db;
+      --lavender: #ede6f9;
+      --muted: #b3adc2;
+      --error: #ff6e6e;
+      --ok: #6ee7b7;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: linear-gradient(180deg, var(--bg-top), var(--bg-bottom));
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .badge {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: var(--lavender);
+      color: #724ba6;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-family: Georgia, serif;
+      font-size: 17px;
+    }
+    h1 { margin: 0; font-size: 20px; }
+    .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+    .code-pill {
+      display: inline-block;
+      margin-bottom: 14px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: #120f1d;
+      border: 1px solid var(--border);
+      color: var(--violet-light);
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+    .tab {
+      flex: 1;
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #120f1d;
+      color: var(--lavender);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab.active {
+      background: var(--violet);
+      border-color: var(--violet-light);
+      color: #fff;
+    }
+    label { display: block; font-size: 13px; color: var(--lavender); margin: 10px 0 6px; }
+    input {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #120f1d;
+      color: #fff;
+      font-size: 14px;
+      outline: none;
+    }
+    input:focus { border-color: var(--violet-light); }
+    button.submit {
+      width: 100%;
+      margin-top: 18px;
+      padding: 13px;
+      border: none;
+      border-radius: 12px;
+      background: var(--violet);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.submit:disabled { opacity: 0.6; cursor: not-allowed; }
+    .msg { margin-top: 14px; font-size: 13px; text-align: center; min-height: 18px; }
+    .msg.err { color: var(--error); }
+    .msg.ok { color: var(--ok); }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">
+      <div class="badge">Roi</div>
+      <div>
+        <h1>ربط قنوات IPTV</h1>
+        <div class="sub">أرسل قائمة القنوات إلى التلفزيون مباشرة</div>
+      </div>
+    </div>
+
+    <div id="codePill" class="code-pill">الرمز: —</div>
+
+    <div class="tabs">
+      <button class="tab active" id="tabM3u" type="button">رابط M3U</button>
+      <button class="tab" id="tabXtream" type="button">Xtream Codes</button>
+    </div>
+
+    <form id="iptvForm">
+      <div id="m3uFields">
+        <label for="m3uUrl">رابط القائمة (M3U / M3U8)</label>
+        <input id="m3uUrl" type="url" placeholder="https://example.com/playlist.m3u" dir="ltr" />
+      </div>
+
+      <div id="xtreamFields" class="hidden">
+        <label for="xtreamHost">رابط السيرفر</label>
+        <input id="xtreamHost" type="url" placeholder="http://server.com:8080" dir="ltr" />
+        <label for="xtreamUser">اسم المستخدم</label>
+        <input id="xtreamUser" type="text" placeholder="username" dir="ltr" />
+        <label for="xtreamPass">كلمة المرور</label>
+        <input id="xtreamPass" type="password" placeholder="password" dir="ltr" />
+      </div>
+
+      <button class="submit" id="submitBtn" type="submit">إرسال إلى التلفزيون</button>
+      <div class="msg" id="msg"></div>
+    </form>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://sxkxcxaxlotkuqysndll.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_HoYD4ILZo5Ut_ofHCgGe3A_0Jejngfd";
+
+    const params = new URLSearchParams(window.location.search);
+    const code = (params.get("code") || "").trim();
+    const codePill = document.getElementById("codePill");
+    const msg = document.getElementById("msg");
+    const submitBtn = document.getElementById("submitBtn");
+
+    codePill.textContent = code ? "الرمز: " + code : "الرمز غير موجود في الرابط";
+
+    let mode = "m3u";
+    const tabM3u = document.getElementById("tabM3u");
+    const tabXtream = document.getElementById("tabXtream");
+    const m3uFields = document.getElementById("m3uFields");
+    const xtreamFields = document.getElementById("xtreamFields");
+
+    tabM3u.onclick = () => {
+      mode = "m3u";
+      tabM3u.classList.add("active");
+      tabXtream.classList.remove("active");
+      m3uFields.classList.remove("hidden");
+      xtreamFields.classList.add("hidden");
+    };
+    tabXtream.onclick = () => {
+      mode = "xtream";
+      tabXtream.classList.add("active");
+      tabM3u.classList.remove("active");
+      xtreamFields.classList.remove("hidden");
+      m3uFields.classList.add("hidden");
+    };
+
+    function showMsg(text, type) {
+      msg.textContent = text;
+      msg.className = "msg " + (type || "");
+    }
+
+    document.getElementById("iptvForm").onsubmit = async (e) => {
+      e.preventDefault();
+      if (!code) return showMsg("افتح الصفحة عن طريق مسح الباركود من التلفزيون.", "err");
+
+      let finalUrl = "";
+      if (mode === "m3u") {
+        finalUrl = document.getElementById("m3uUrl").value.trim();
+        if (!finalUrl) return showMsg("أدخل رابط M3U أولاً.", "err");
+      } else {
+        let host = document.getElementById("xtreamHost").value.trim().replace(/\/+$/, "");
+        const user = document.getElementById("xtreamUser").value.trim();
+        const pass = document.getElementById("xtreamPass").value;
+        if (!host || !user || !pass) return showMsg("أكمل جميع بيانات Xtream.", "err");
+        if (!/^https?:\/\//i.test(host)) host = "http://" + host;
+        finalUrl = `${host}/get.php?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}&type=m3u_plus&output=ts`;
+      }
+
+      submitBtn.disabled = true;
+      showMsg("جاري الإرسال إلى التلفزيون...");
+
+      try {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/roi_submit_iptv_qr`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "apikey": SUPABASE_ANON_KEY,
+            "Authorization": "Bearer " + SUPABASE_ANON_KEY
+          },
+          body: JSON.stringify({
+            p_code: code,
+            p_m3u_url: finalUrl
+          })
+        });
+        if (!res.ok) {
+          const errText = await res.text();
+          throw new Error(errText || ("HTTP " + res.status));
+        }
+        showMsg("تم الإرسال بنجاح! شوف شاشة التلفزيون الحين.", "ok");
+      } catch (err) {
+        showMsg("تعذّر الإرسال: " + err.message, "err");
+      } finally {
+        submitBtn.disabled = false;
+      }
+    };
+  </script>
+</body>
+</html>
