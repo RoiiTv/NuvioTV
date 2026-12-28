@@ -17,9 +17,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
@@ -30,7 +30,14 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.core.qr.QrCodeGenerator
+import com.nuvio.tv.core.sync.ProfileSyncService
+import com.nuvio.tv.core.sync.SetProfilePinResult
+import com.nuvio.tv.data.local.ProfileLockStateDataStore
 import com.nuvio.tv.domain.model.UserProfile
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -48,6 +55,13 @@ import java.net.URLEncoder
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface RoiPinEntryPoint {
+    fun profileSyncService(): ProfileSyncService
+    fun profileLockStateDataStore(): ProfileLockStateDataStore
+}
+
 data class RoiProfileQrResult(
     val name: String?,
     val color: String?,
@@ -56,39 +70,37 @@ data class RoiProfileQrResult(
     val clearPin: Boolean
 )
 
-private data class RoiPresetAvatar(val label: String, val url: String)
+private data class RoiAvatarItem(val category: String, val url: String)
 
 private val RoiPresetColors = listOf(
     "#8E52C4", "#5B6CE6", "#1FA2A6", "#10B981",
     "#F59E0B", "#EF4444", "#EC4899", "#64748B"
 )
 
-private val RoiPresetAvatars = listOf(
-    RoiPresetAvatar("Eleven", "https://mijuru.com/uploads/thumbnails/avatar/2026-308/20/avatar-2688-w1600-horig-q75-mijuru.com.jpeg"),
-    RoiPresetAvatar("Steve", "https://mijuru.com/uploads/thumbnails/avatar/2026-308/20/avatar-2677-w1600-horig-q75-mijuru.com.jpeg"),
-    RoiPresetAvatar("Peaky Blinders", "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-125/17/thomas-shelby-in-peaky-blinders-the-immortal-man-144376-w480-h640-q85-crop-mijuru.com.jpeg"),
-    RoiPresetAvatar("Squid Game", "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-282/10/minimalist-pink-guard-squid-game-art-261131-w480-h640-q85-crop-mijuru.com.jpeg"),
-    RoiPresetAvatar("Thunderbolts", "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-282/16/marvel-s-thunderbolts-ensemble-movie-poster-289152-w480-h640-q85-crop-mijuru.com.jpeg"),
-    RoiPresetAvatar("Mandalorian", "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-125/17/the-mandalorian-and-grogu-in-star-wars-140515-w480-h640-q85-crop-mijuru.com.avif"),
-    RoiPresetAvatar("Daredevil", "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-125/17/daredevil-born-again-matt-murdock-cinematic-portrait-141586-w480-h640-q85-crop-mijuru.com.avif"),
-    RoiPresetAvatar("The Boys", "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-125/17/billy-butcher-from-the-boys-140853-w480-h640-q85-crop-mijuru.com.avif"),
-    RoiPresetAvatar("Wednesday", "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-282/11/wednesday-addams-from-netflix-s-wednesday-282496-w480-h640-q85-crop-mijuru.com.avif"),
-    RoiPresetAvatar("One Piece", "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-125/17/monkey-d.-luffy-one-piece-netflix-season-2-cinematic-visual-143016-w480-h640-q85-crop-mijuru.com.avif"),
-    RoiPresetAvatar("Peacemaker", "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-115/08/peacemaker-john-cena-in-dc-s-peacemaker-season-2-58018-w480-h640-q85-crop-mijuru.com.avif"),
-    RoiPresetAvatar("Fallout", "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-282/10/fallout-series-lucy-maclean-maximus-and-the-ghoul-260748-w480-h640-q85-crop-mijuru.com.avif"),
-    RoiPresetAvatar("Dexter", "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-115/08/dexter-morgan-michael-c.-hall-from-the-tv-series-dexter-57838-w480-h640-q85-crop-mijuru.com.avif"),
-    RoiPresetAvatar("Andor", "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-115/08/star-wars-andor-season-2-cinematic-character-portrait-55294-w480-h640-q85-crop-mijuru.com.avif"),
-    RoiPresetAvatar("John Wick", "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-276/21/john-wick-in-neon-rain-253180-w480-h640-q85-crop-mijuru.com.avif"),
-    RoiPresetAvatar("Fight Club", "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-282/11/tyler-durden-fight-club-low-poly-portrait-282200-w480-h640-q85-crop-mijuru.com.avif"),
-    RoiPresetAvatar("Kill Bill", "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-114/13/the-bride-kill-bill-minimalist-illustration-53782-w480-h640-q85-crop-mijuru.com.avif"),
-    RoiPresetAvatar("Darth Vader", "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-282/16/darth-vader-20th-anniversary-tribute-star-wars-289160-w480-h640-q85-crop-mijuru.com.avif"),
-    RoiPresetAvatar("Superman", "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-282/11/isabela-merced-in-superman-2025-281920-w480-h640-q85-crop-mijuru.com.avif"),
-    RoiPresetAvatar("Avengers", "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-282/19/natasha-romanoff-as-black-widow-from-the-marvel-cinematic-universe-297328-w480-h640-q85-crop-mijuru.com.avif"),
-    RoiPresetAvatar("Ballerina", "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-115/08/eve-macarro-in-ballerina-57382-w480-h640-q85-crop-mijuru.com.avif"),
-    RoiPresetAvatar("Scream", "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-125/18/ghostface-in-flames-scream-7-concept-154819-w480-h640-q85-crop-mijuru.com.avif"),
-    RoiPresetAvatar("Tron: Ares", "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-282/11/tron-ares-cinematic-sci-fi-movie-poster-282472-w480-h640-q85-crop-mijuru.com.avif"),
-    RoiPresetAvatar("Avatar", "https://mijuru.com/uploads/thumbnails/category_wallpaper/2026-282/19/neytiri-and-varang-in-avatar-fire-and-ash-296968-w480-h640-q85-crop-mijuru.com.avif")
+private val RoiAvatarCategories = listOf(
+    "الكل", "Sketches", "Cute", "Weird", "Linear", "Robots"
 )
+
+private fun diceBearUrl(style: String, seed: String, bgHex: String): String =
+    "https://api.dicebear.com/9.x/$style/png?seed=$seed&backgroundColor=$bgHex&size=256"
+
+private val RoiAvatarItems: List<RoiAvatarItem> = buildList {
+    // Sketches (clean hand-drawn characters)
+    listOf("Mina" to "e9d5ff", "Omar" to "f9a8d4", "Kairo" to "fdba74", "Lina" to "7dd3fc", "Sami" to "86efac", "Rana" to "fde68a")
+        .forEach { (s, bg) -> add(RoiAvatarItem("Sketches", diceBearUrl("lorelei", s, bg))) }
+    // Cute (soft cartoon characters)
+    listOf("Bader" to "fbcfe8", "Tala" to "ddd6fe", "Noor" to "bae6fd", "Yara" to "bbf7d0", "Zain" to "fed7aa", "Hala" to "fef08a")
+        .forEach { (s, bg) -> add(RoiAvatarItem("Cute", diceBearUrl("adventurer", s, bg))) }
+    // Weird / Funny (goofy expressive faces)
+    listOf("Goofy" to "fde047", "Derp" to "f9a8d4", "Wink" to "a5b4fc", "Chaos" to "fca5a5", "Silly" to "86efac", "Mood" to "c4b5fd")
+        .forEach { (s, bg) -> add(RoiAvatarItem("Weird", diceBearUrl("fun-emoji", s, bg))) }
+    // Linear (clean minimal ink portraits)
+    listOf("D7oom" to "e9d5ff", "Ray" to "bfdbfe", "Jood" to "fed7aa", "Fais" to "bbf7d0", "Maya" to "fbcfe8", "Noah" to "fde68a")
+        .forEach { (s, bg) -> add(RoiAvatarItem("Linear", diceBearUrl("notionists", s, bg))) }
+    // Robots (funny quirky bots)
+    listOf("Bolt" to "c4b5fd", "Nova" to "bae6fd", "Pixel" to "fde68a", "Glitch" to "f9a8d4", "Byte" to "86efac", "Zero" to "fed7aa")
+        .forEach { (s, bg) -> add(RoiAvatarItem("Robots", diceBearUrl("bottts", s, bg))) }
+}
 
 private fun parseHexColor(hex: String): Color = runCatching {
     Color(android.graphics.Color.parseColor(hex))
@@ -148,12 +160,23 @@ fun RoiProfileQrCard(
     onApply: (RoiProfileQrResult) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val pinEntry = remember(context) {
+        runCatching {
+            EntryPointAccessors.fromApplication(context.applicationContext, RoiPinEntryPoint::class.java)
+        }.getOrNull()
+    }
+
     var nonce by remember { mutableIntStateOf(0) }
     var code by remember { mutableStateOf<String?>(null) }
     var bmp by remember { mutableStateOf<Bitmap?>(null) }
     var status by remember { mutableStateOf("جاري تجهيز الباركود...") }
     var err by remember { mutableStateOf<String?>(null) }
-    var manualMsg by remember { mutableStateOf<String?>(null) }
+    var selectedCategory by remember { mutableStateOf("Sketches") }
+
+    val filteredAvatars = remember(selectedCategory) {
+        if (selectedCategory == "الكل") RoiAvatarItems else RoiAvatarItems.filter { it.category == selectedCategory }
+    }
 
     LaunchedEffect(profile.id, nonce) {
         code = null; bmp = null; err = null; status = "جاري تجهيز الباركود..."
@@ -198,7 +221,34 @@ fun RoiProfileQrCard(
                 }.getOrNull()
             }
             if (polled != null) {
-                status = "تم استلام التعديلات بنجاح!"
+                var pinNote = ""
+                if (pinEntry != null && (polled.clearPin || !polled.pin.isNullOrBlank())) {
+                    val sync = pinEntry.profileSyncService()
+                    val lockStore = pinEntry.profileLockStateDataStore()
+                    if (polled.clearPin) {
+                        val res = sync.clearProfilePin(profile.id)
+                        if (res.isSuccess) {
+                            lockStore.setPinEnabled(profile.id, false)
+                            pinNote = " — تم إزالة الرمز السري."
+                        } else {
+                            err = "تعذّر إزالة الرمز: ${res.exceptionOrNull()?.message ?: "تحقق من تسجيل الدخول"}"
+                        }
+                    } else if (!polled.pin.isNullOrBlank()) {
+                        when (val res = sync.setProfilePin(profile.id, polled.pin)) {
+                            is SetProfilePinResult.Success -> {
+                                lockStore.setPinEnabled(profile.id, true)
+                                pinNote = " — تم تفعيل الرمز السري."
+                            }
+                            is SetProfilePinResult.CurrentPinRequired -> {
+                                err = "هذا الملف مقفل مسبقاً، أزل الرمز الحالي أولاً."
+                            }
+                            is SetProfilePinResult.Failure -> {
+                                err = "تعذّر حفظ الرمز السري: ${res.error.message ?: "خطأ"}"
+                            }
+                        }
+                    }
+                }
+                status = "تم استلام التعديلات بنجاح!$pinNote"
                 onApply(polled)
                 return@LaunchedEffect
             }
@@ -207,7 +257,7 @@ fun RoiProfileQrCard(
     }
 
     val sh = RoundedCornerShape(12.dp)
-    val avShape = RoundedCornerShape(12.dp)
+    val pillShape = RoundedCornerShape(999.dp)
 
     Column(
         modifier = modifier
@@ -225,20 +275,20 @@ fun RoiProfileQrCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(104.dp)
+                    .size(96.dp)
                     .clip(sh)
                     .background(if (bmp != null) Color.White else Color(0xFF231D38))
                     .border(1.dp, Color(0xFFA975DB).copy(alpha = 0.5f), sh),
                 contentAlignment = Alignment.Center
             ) {
                 if (bmp != null) {
-                    Image(bmp!!.asImageBitmap(), "Profile QR", Modifier.fillMaxSize().padding(5.dp), contentScale = ContentScale.Fit)
+                    Image(bmp!!.asImageBitmap(), "Profile QR", Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit)
                 } else {
                     Text(if (err != null) "خطأ" else "...", color = Color(0xFFEDE6F9), fontSize = 12.sp, textAlign = TextAlign.Center)
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("تعديل الملف من الجوال (QR)", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text("تعديل من الجوال (QR)", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 code?.let { Text("الرمز: $it", color = Color(0xFFA975DB), fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
                 Text(status, color = Color(0xFFB3ADC2), fontSize = 11.sp)
                 err?.let { Text(it, color = Color(0xFFFF6E6E), fontSize = 11.sp) }
@@ -265,82 +315,77 @@ fun RoiProfileQrCard(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text("اختر لون الملف (يدوياً)", color = Color(0xFFEDE6F9), fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+            Text("اللون", color = Color(0xFFEDE6F9), fontSize = 13.sp, fontWeight = FontWeight.Bold)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(RoiPresetColors) { hex ->
                     val isSelected = profile.avatarColorHex.equals(hex, ignoreCase = true)
                     val swColor = parseHexColor(hex)
                     Surface(
-                        onClick = {
-                            manualMsg = "تم تغيير اللون."
-                            onApply(RoiProfileQrResult(null, hex, null, null, false))
-                        },
+                        onClick = { onApply(RoiProfileQrResult(null, hex, null, null, false)) },
                         shape = ClickableSurfaceDefaults.shape(CircleShape),
-                        colors = ClickableSurfaceDefaults.colors(
-                            containerColor = swColor,
-                            focusedContainerColor = swColor
-                        ),
+                        colors = ClickableSurfaceDefaults.colors(containerColor = swColor, focusedContainerColor = swColor),
                         border = ClickableSurfaceDefaults.border(
                             border = Border(BorderStroke(if (isSelected) 2.5.dp else 1.dp, if (isSelected) Color.White else Color.White.copy(alpha = 0.25f)), shape = CircleShape),
                             focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = CircleShape)
                         ),
                         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.15f)
                     ) {
-                        Box(Modifier.size(34.dp))
+                        Box(Modifier.size(32.dp))
                     }
                 }
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("أفاتارات جاهزة — 24 فيلم ومسلسل", color = Color(0xFFEDE6F9), fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                manualMsg?.let { Text(it, color = Color(0xFF34D399), fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("أفاتار", color = Color(0xFFEDE6F9), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(RoiAvatarCategories) { cat ->
+                    val active = selectedCategory == cat
+                    Surface(
+                        onClick = { selectedCategory = cat },
+                        shape = ClickableSurfaceDefaults.shape(pillShape),
+                        colors = ClickableSurfaceDefaults.colors(
+                            containerColor = if (active) Color(0xFF8E52C4) else Color(0xFF231D38),
+                            focusedContainerColor = Color(0xFFA975DB),
+                            contentColor = if (active) Color.White else Color(0xFFEDE6F9),
+                            focusedContentColor = Color.White
+                        ),
+                        border = ClickableSurfaceDefaults.border(
+                            border = Border(BorderStroke(1.dp, if (active) Color.White else Color(0xFF3A3256)), shape = pillShape),
+                            focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = pillShape)
+                        ),
+                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f)
+                    ) {
+                        Box(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+                            Text(cat, fontSize = 12.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                        }
+                    }
+                }
             }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(RoiPresetAvatars) { av ->
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(filteredAvatars) { av ->
                     val isSelected = profile.avatarUrl == av.url
                     Surface(
-                        onClick = {
-                            manualMsg = "تم اختيار: ${av.label}"
-                            onApply(RoiProfileQrResult(null, null, av.url, null, false))
-                        },
-                        shape = ClickableSurfaceDefaults.shape(avShape),
+                        onClick = { onApply(RoiProfileQrResult(null, null, av.url, null, false)) },
+                        shape = ClickableSurfaceDefaults.shape(CircleShape),
                         colors = ClickableSurfaceDefaults.colors(
-                            containerColor = Color(0xFF120F1D),
+                            containerColor = Color(0xFF231D38),
                             focusedContainerColor = Color(0xFF2B2145)
                         ),
                         border = ClickableSurfaceDefaults.border(
-                            border = Border(BorderStroke(if (isSelected) 2.5.dp else 1.dp, if (isSelected) Color(0xFFA975DB) else Color(0xFF2D2742)), shape = avShape),
-                            focusedBorder = Border(BorderStroke(2.5.dp, Color.White), shape = avShape)
+                            border = Border(BorderStroke(if (isSelected) 3.dp else 1.5.dp, if (isSelected) Color.White else Color.White.copy(alpha = 0.18f)), shape = CircleShape),
+                            focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = CircleShape)
                         ),
-                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.07f)
+                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.1f)
                     ) {
-                        Box(Modifier.size(width = 74.dp, height = 74.dp)) {
-                            AsyncImage(
-                                model = av.url,
-                                contentDescription = av.label,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize().clip(avShape)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .fillMaxWidth()
-                                    .background(Color.Black.copy(alpha = 0.68f))
-                                    .padding(horizontal = 3.dp, vertical = 2.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = av.label,
-                                    color = Color.White,
-                                    fontSize = 8.5.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                        }
+                        AsyncImage(
+                            model = av.url,
+                            contentDescription = av.category,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(66.dp).clip(CircleShape)
+                        )
                     }
                 }
             }
