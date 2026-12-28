@@ -89,6 +89,12 @@ object RoiLocalPins {
             .apply()
     }
 
+    fun getPinHash(context: Context, profileId: Int): String? {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("pin_$profileId", null)
+            ?.takeIf { it.isNotBlank() }
+    }
+
     fun hasPin(context: Context, profileId: Int): Boolean {
         return !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString("pin_$profileId", null)
@@ -239,6 +245,7 @@ fun RoiProfileQrCard(
                     .put("p_name", profile.name)
                     .put("p_color", profile.avatarColorHex)
                     .put("p_avatar_url", profile.avatarUrl ?: JSONObject.NULL)
+                    .put("p_pin_hash", RoiLocalPins.getPinHash(context, profile.id) ?: JSONObject.NULL)
                     .toString()
                 roiProfileRpc(base, key, "roi_create_profile_qr", payload).trim('"')
             }
