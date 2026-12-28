@@ -207,6 +207,7 @@ jobs:
           sed -i 's/val visibleCategories = remember(/val roiCategories = remember(/' $U/SettingsScreen.kt
           sed -i 's/^\( *\)val visibleSections = visibleCategories\.map/\1val visibleCategories = roiCategories.filter { it.name !in setOf("INTEGRATION", "CONNECTED_SERVICES", "TRACKING", "TRAKT", "ADVANCED") }\n&/' $U/SettingsScreen.kt
           grep -q 'roiCategories.filter' $U/SettingsScreen.kt || { echo "::error::settings not changed"; exit 1; }
+          sed -i 's/padding(start = rowHorizontalPadding, end = NuvioTheme\.spacing\.xxxl, bottom =/padding(start = rowHorizontalPadding, top = 80.dp, end = NuvioTheme.spacing.xxxl, bottom =/' app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeContent.kt
           echo "TMDB_API_KEY=$TKEY" >> local.properties
           python3 - << 'PYSB'
           import os, re
@@ -259,6 +260,8 @@ jobs:
           sed -i 's/"#1E88E5"/"#8E52C4"/g' app/src/main/java/com/nuvio/tv/MainActivity.kt app/src/main/java/com/nuvio/tv/core/profile/ProfileManager.kt app/src/main/java/com/nuvio/tv/data/local/ProfileDataStore.kt app/src/main/java/com/nuvio/tv/data/remote/supabase/SupabaseModels.kt app/src/main/java/com/nuvio/tv/ui/screens/account/AccountViewModel.kt app/src/main/java/com/nuvio/tv/ui/screens/profile/ProfileSelectionScreen.kt app/src/main/java/com/nuvio/tv/domain/model/ProfileAvatarColors.kt
           sed -i -E 's#(<string name="profile_manage_title"[^>]*>)[^<]*#\1الملفات#' app/src/main/res/values-ar/strings.xml
           sed -i -E 's#(<string name="profile_manage_subtitle"[^>]*>)[^<]*#\1اختر ملفك#' app/src/main/res/values-ar/strings.xml
+          sed -i -E 's#(<string name="profile_default_name"[^>]*>)[^<]*#\1Profile %1$d#' app/src/main/res/values-ar/strings.xml
+          sed -i -E 's#(<string name="profile_editor_tab_avatar"[^>]*>)[^<]*#\1تعديل المعلومات#' app/src/main/res/values-ar/strings.xml
           chmod +x gradlew
           ./gradlew :app:assembleFullDebug > log.txt 2>&1 || {
             msg=$(grep -E -A6 "What went wrong|^e: |error:" log.txt | head -30)
