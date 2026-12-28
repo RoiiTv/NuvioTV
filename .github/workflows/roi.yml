@@ -225,6 +225,43 @@ jobs:
               f.write(f"NUVIO_SUPABASE_ANON_KEY={key}\n")
           print("Wrote Supabase config to local.properties successfully.")
           PYSB
+      - name: Hook RoiProfileQrCard into EditProfileOverlay
+        run: |
+          python3 - << 'PYQR'
+          from pathlib import Path
+          p = Path("app/src/main/java/com/nuvio/tv/ui/screens/profile/ProfileSelectionScreen.kt")
+          t = p.read_text(encoding="utf-8")
+          imp = "import com.nuvio.tv.ui.components.ProfileEditorTabs"
+          if "RoiProfileQrCard" not in t and imp in t:
+              t = t.replace(imp, imp + "\nimport com.nuvio.tv.ui.components.RoiProfileQrCard", 1)
+          anchor = """                    ProfileEditorTabs(
+                        selectedTab = selectedEditorTab,
+                        showBackgroundTab = hasProfileBackgroundAccess,
+                        onTabSelected = { selectedEditorTab = it },
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )"""
+          inject = anchor + """
+
+                    RoiProfileQrCard(
+                        profile = profile,
+                        onApply = { qr ->
+                            onSaveProfile(
+                                profile.copy(
+                                    name = qr.name ?: profile.name,
+                                    avatarColorHex = qr.color ?: profile.avatarColorHex,
+                                    avatarUrl = qr.avatarUrl ?: profile.avatarUrl,
+                                    avatarId = if (!qr.avatarUrl.isNullOrBlank()) null else profile.avatarId
+                                )
+                            )
+                        }
+                    )"""
+          if anchor in t and "RoiProfileQrCard(" not in t:
+              t = t.replace(anchor, inject, 1)
+              p.write_text(t, encoding="utf-8")
+              print("Hooked RoiProfileQrCard successfully.")
+          else:
+              print("Skipped (already hooked or anchor changed).")
+          PYQR
       - run: |
           M='maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
           find . -name '*.gradle*' -type f -exec sed -i "s#mavenCentral()#$M#g" {} +
