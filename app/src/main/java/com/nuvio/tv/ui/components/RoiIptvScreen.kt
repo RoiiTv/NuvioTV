@@ -283,7 +283,7 @@ private fun ChannelCard(ch: RoiIptvChannel, onClick: () -> Unit) {
         onClick = onClick,
         shape = ClickableSurfaceDefaults.shape(sh),
         colors = ClickableSurfaceDefaults.colors(containerColor = CardBg, focusedContainerColor = Color(0xFF261E3C), contentColor = Lav, focusedContentColor = Color.White),
-        border = ClickableSurfaceDefaults.border(border = Border(BorderStroke(1.dp, BorderSub), sh), focusedBorder = Border(BorderStroke(2.dp, Ring), sh)),
+        border = ClickableSurfaceDefaults.border(border = Border(BorderStroke(1.dp, BorderSub), shape = sh), focusedBorder = Border(BorderStroke(2.dp, Ring), shape = sh)),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f)
     ) {
         Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -305,7 +305,7 @@ private fun PillBtn(label: String, active: Boolean, onClick: () -> Unit) {
         onClick = onClick,
         shape = ClickableSurfaceDefaults.shape(sh),
         colors = ClickableSurfaceDefaults.colors(containerColor = if (active) Violet.copy(0.55f) else Color(0xFF1E192E), focusedContainerColor = Violet, contentColor = if (active) Color.White else Lav, focusedContentColor = Color.White),
-        border = ClickableSurfaceDefaults.border(border = Border(BorderStroke(1.dp, BorderSub), sh), focusedBorder = Border(BorderStroke(2.dp, Ring), sh)),
+        border = ClickableSurfaceDefaults.border(border = Border(BorderStroke(1.dp, BorderSub), shape = sh), focusedBorder = Border(BorderStroke(2.dp, Ring), shape = sh)),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f)
     ) {
         Box(Modifier.padding(horizontal = 16.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
