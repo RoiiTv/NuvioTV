@@ -209,7 +209,9 @@ jobs:
           grep -q 'roiCategories.filter' $U/SettingsScreen.kt || { echo "::error::settings not changed"; exit 1; }
           # No top padding here so HeroTitleBlock is never vertically clipped (shows IMDb/ratings/story)
           sed -i 's/bottom = NuvioTheme\.spacing\.none + rowsViewportHeight + NuvioTheme\.spacing\.lg/bottom = NuvioTheme.spacing.none + rowsViewportHeight + NuvioTheme.spacing.sm/' app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeContent.kt
+          sed -i 's/if (useLandscapePosters) 0\.49f else 0\.52f/if (useLandscapePosters) 0.44f else 0.46f/' app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeContent.kt
           sed -i 's/val descriptionMaxLines = 4/val descriptionMaxLines = 3/' app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeHero.kt
+          sed -i 's/100\.dp/56.dp/g' app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeHero.kt
           echo "TMDB_API_KEY=$TKEY" >> local.properties
           python3 - << 'PYSB'
           import os, re
