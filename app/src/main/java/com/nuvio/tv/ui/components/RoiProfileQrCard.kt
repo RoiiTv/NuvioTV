@@ -243,7 +243,7 @@ fun RoiProfileQrCard(
                                 err = "هذا الملف مقفل مسبقاً، أزل الرمز الحالي أولاً."
                             }
                             is SetProfilePinResult.Failure -> {
-                                err = "تعذّر حفظ الرمز السري: ${res.error.message ?: "خطأ"}"
+                                err = "تعذّر حفظ الرمز السري: ${res.throwable.message ?: "خطأ"}"
                             }
                         }
                     }
