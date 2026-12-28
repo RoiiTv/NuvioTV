@@ -1,7 +1,6 @@
 package com.nuvio.tv.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -16,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.key.Key
@@ -62,17 +60,8 @@ fun RoiTopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(84.dp)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xD90E0A1B),
-                        Color(0x730E0A1B),
-                        Color.Transparent
-                    )
-                )
-            )
-            .padding(start = 36.dp, end = 36.dp, bottom = 10.dp)
+            .height(72.dp)
+            .padding(horizontal = 36.dp)
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
                     onMoveFocusDown()
