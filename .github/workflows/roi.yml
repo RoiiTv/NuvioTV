@@ -207,7 +207,7 @@ jobs:
           sed -i 's/val visibleCategories = remember(/val roiCategories = remember(/' $U/SettingsScreen.kt
           sed -i 's/^\( *\)val visibleSections = visibleCategories\.map/\1val visibleCategories = roiCategories.filter { it.name !in setOf("INTEGRATION", "CONNECTED_SERVICES", "TRACKING", "TRAKT", "ADVANCED") }\n&/' $U/SettingsScreen.kt
           grep -q 'roiCategories.filter' $U/SettingsScreen.kt || { echo "::error::settings not changed"; exit 1; }
-          sed -i 's/padding(start = rowHorizontalPadding, end = NuvioTheme\.spacing\.xxxl, bottom =/padding(start = rowHorizontalPadding, top = 80.dp, end = NuvioTheme.spacing.xxxl, bottom =/' app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeContent.kt
+          sed -i 's/padding(start = rowHorizontalPadding, end = NuvioTheme\.spacing\.xxxl, bottom =/padding(start = rowHorizontalPadding, top = 104.dp, end = NuvioTheme.spacing.xxxl, bottom =/' app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeContent.kt
           echo "TMDB_API_KEY=$TKEY" >> local.properties
           python3 - << 'PYSB'
           import os, re
@@ -226,7 +226,7 @@ jobs:
               f.write(f"NUVIO_SUPABASE_ANON_KEY={key}\n")
           print("Wrote Supabase config to local.properties successfully.")
           PYSB
-      - name: Hook RoiProfileQrCard into EditProfileOverlay
+      - name: Hook RoiProfileQrCard into EditProfileOverlay & CreateProfileOverlay + Local PIN
         run: |
           [ -f app/src/main/java/com/nuvio/tv/ui/components/RoiProfileQrCard.kt ] || { echo "::error::RoiProfileQrCard.kt missing"; exit 1; }
           python3 - << 'PYQR'
@@ -235,18 +235,141 @@ jobs:
           p = Path("app/src/main/java/com/nuvio/tv/ui/screens/profile/ProfileSelectionScreen.kt")
           t = p.read_text(encoding="utf-8")
           imp = "import com.nuvio.tv.ui.components.ProfileEditorTabs"
-          if "import com.nuvio.tv.ui.components.RoiProfileQrCard" not in t:
+          if "import com.nuvio.tv.ui.components.RoiLocalPins" not in t:
               assert imp in t, "ProfileEditorTabs import not found"
-              t = t.replace(imp, imp + "\nimport com.nuvio.tv.ui.components.RoiProfileQrCard", 1)
+              t = t.replace(imp, imp + "\nimport com.nuvio.tv.ui.components.RoiLocalPins\nimport com.nuvio.tv.ui.components.RoiPendingCreate\nimport com.nuvio.tv.ui.components.RoiProfileQrCard", 1)
+          old_pass = "                    profilePinEnabled = profilePinEnabled,"
+          new_pass = "                    profilePinEnabled = profilePinEnabled + profiles.filter { RoiLocalPins.hasPin(context, it.id) }.associate { it.id to true },"
+          if old_pass in t:
+              t = t.replace(old_pass, new_pass, 1)
+          old_check = "profilePinEnabled[profile.id] == true"
+          new_check = "(profilePinEnabled[profile.id] == true || RoiLocalPins.hasPin(context, profile.id))"
+          if old_check in t:
+              t = t.replace(old_check, new_check)
+          old_unlock = (
+              "                            is ProfilePinOverlayState.Unlock -> {\n"
+              "                                viewModel.verifyProfilePin(activePinOverlay.profile.id, pin) { result ->\n"
+              "                                    result.onSuccess { verify ->\n"
+              "                                        if (verify.unlocked) {\n"
+              "                                            pinOverlayError = null\n"
+              "                                            pinOverlayState = null\n"
+              "                                            selectProfile(activePinOverlay.profile.id)\n"
+              "                                        } else {\n"
+              "                                            pinOverlayError = if (verify.retryAfterSeconds > 0) {\n"
+              "                                                context.getString(R.string.profile_pin_locked, verify.retryAfterSeconds)\n"
+              "                                            } else {\n"
+              "                                                context.getString(R.string.profile_pin_invalid)\n"
+              "                                            }\n"
+              "                                        }\n"
+              "                                    }.onFailure {\n"
+              "                                        pinOverlayError = context.getString(R.string.profile_pin_verify_error)\n"
+              "                                    }\n"
+              "                                }\n"
+              "                            }"
+          )
+          new_unlock = (
+              "                            is ProfilePinOverlayState.Unlock -> {\n"
+              "                                if (RoiLocalPins.hasPin(context, activePinOverlay.profile.id)) {\n"
+              "                                    if (RoiLocalPins.verify(context, activePinOverlay.profile.id, pin)) {\n"
+              "                                        pinOverlayError = null\n"
+              "                                        pinOverlayState = null\n"
+              "                                        selectProfile(activePinOverlay.profile.id)\n"
+              "                                    } else {\n"
+              "                                        pinOverlayError = context.getString(R.string.profile_pin_invalid)\n"
+              "                                    }\n"
+              "                                } else {\n"
+              "                                    viewModel.verifyProfilePin(activePinOverlay.profile.id, pin) { result ->\n"
+              "                                        result.onSuccess { verify ->\n"
+              "                                            if (verify.unlocked) {\n"
+              "                                                pinOverlayError = null\n"
+              "                                                pinOverlayState = null\n"
+              "                                                selectProfile(activePinOverlay.profile.id)\n"
+              "                                            } else {\n"
+              "                                                pinOverlayError = if (verify.retryAfterSeconds > 0) {\n"
+              "                                                    context.getString(R.string.profile_pin_locked, verify.retryAfterSeconds)\n"
+              "                                                } else {\n"
+              "                                                    context.getString(R.string.profile_pin_invalid)\n"
+              "                                                }\n"
+              "                                            }\n"
+              "                                        }.onFailure {\n"
+              "                                            pinOverlayError = context.getString(R.string.profile_pin_verify_error)\n"
+              "                                        }\n"
+              "                                    }\n"
+              "                                }\n"
+              "                            }"
+          )
+          if "RoiLocalPins.verify(context, activePinOverlay.profile.id, pin)" not in t:
+              assert old_unlock in t, "Unlock block not found"
+              t = t.replace(old_unlock, new_unlock, 1)
+          old_created = "                            is CreateProfileResult.Created -> {\n                                showCreateProfile = false"
+          new_created = (
+              "                            is CreateProfileResult.Created -> {\n"
+              "                                RoiPendingCreate.avatarUrl?.takeIf { it.isNotBlank() }?.let { url ->\n"
+              "                                    viewModel.updateProfile(result.profile.copy(avatarUrl = url, avatarId = null))\n"
+              "                                }\n"
+              "                                RoiPendingCreate.pin?.takeIf { it.isNotBlank() }?.let { pv ->\n"
+              "                                    RoiLocalPins.setPin(context, result.profile.id, pv)\n"
+              "                                }\n"
+              "                                RoiPendingCreate.clear()\n"
+              "                                showCreateProfile = false"
+          )
+          if "RoiPendingCreate.clear()" not in t:
+              assert old_created in t, "CreateProfileResult.Created not found"
+              t = t.replace(old_created, new_created, 1)
           pat = re.compile(r"(ProfileEditorTabs\([\s\S]*?onTabSelected\s*=\s*\{[^}]*\}[\s\S]*?\n\s*\))")
           m = pat.search(t)
           if not m:
               raise SystemExit("::error::ProfileEditorTabs call not found in ProfileSelectionScreen.kt")
           inject = m.group(1) + "\n\n                    RoiProfileQrCard(profile = profile, onApply = { qr -> onSaveProfile(profile.copy(name = qr.name ?: profile.name, avatarColorHex = qr.color ?: profile.avatarColorHex, avatarUrl = qr.avatarUrl ?: profile.avatarUrl, avatarId = if (!qr.avatarUrl.isNullOrBlank()) null else profile.avatarId)) })"
-          if "RoiProfileQrCard(" not in t:
+          if "RoiProfileQrCard(profile = profile" not in t:
               t = t[:m.start()] + inject + t[m.end():]
+          old_cs = "    var selectedAvatarId by remember { mutableStateOf<String?>(null) }"
+          if "var pendingCreateAvatarUrl" not in t:
+              assert old_cs in t, "selectedAvatarId not found"
+              t = t.replace(old_cs, old_cs + "\n    var pendingCreateAvatarUrl by remember { mutableStateOf<String?>(null) }", 1)
+          old_cp = "                        avatarImageUrl = selectedAvatar?.imageUrl"
+          if "pendingCreateAvatarUrl ?: selectedAvatar?.imageUrl" not in t:
+              assert old_cp in t, "selectedAvatar preview not found"
+              t = t.replace(old_cp, "                        avatarImageUrl = pendingCreateAvatarUrl ?: selectedAvatar?.imageUrl", 1)
+          old_cn = (
+              "                    Text(\n"
+              "                        text = stringResource(R.string.profile_custom_avatar_web_panel_note),\n"
+              "                        modifier = Modifier.fillMaxWidth(),\n"
+              "                        color = NuvioTheme.colors.TextTertiary,\n"
+              "                        fontSize = 12.sp,\n"
+              "                        fontWeight = FontWeight.Medium,\n"
+              "                        textAlign = TextAlign.Center\n"
+              "                    )"
+          )
+          new_cn = (
+              "                    val nextProfileId = remember(profiles) { (profiles.maxOfOrNull { it.id } ?: 0) + 1 }\n"
+              "                    RoiProfileQrCard(\n"
+              "                        profile = UserProfile(\n"
+              "                            id = nextProfileId,\n"
+              "                            name = profileName.ifBlank { \"Profile $nextProfileId\" },\n"
+              "                            avatarColorHex = selectedColorHex,\n"
+              "                            avatarUrl = pendingCreateAvatarUrl\n"
+              "                        ),\n"
+              "                        onApply = { qr ->\n"
+              "                            qr.name?.takeIf { it.isNotBlank() }?.let { profileName = it }\n"
+              "                            qr.color?.takeIf { it.isNotBlank() }?.let { selectedColorHex = it }\n"
+              "                            qr.avatarUrl?.takeIf { it.isNotBlank() }?.let {\n"
+              "                                pendingCreateAvatarUrl = it\n"
+              "                                RoiPendingCreate.avatarUrl = it\n"
+              "                            }\n"
+              "                            if (qr.clearPin) {\n"
+              "                                RoiPendingCreate.pin = null\n"
+              "                            } else if (!qr.pin.isNullOrBlank()) {\n"
+              "                                RoiPendingCreate.pin = qr.pin\n"
+              "                            }\n"
+              "                        }\n"
+              "                    )"
+          )
+          if "nextProfileId" not in t:
+              assert old_cn in t, "CreateProfileOverlay note not found"
+              t = t.replace(old_cn, new_cn, 1)
           p.write_text(t, encoding="utf-8")
-          print("Hooked RoiProfileQrCard successfully.")
+          print("Hooked RoiProfileQrCard (Edit + Create) & Local PIN successfully.")
           PYQR
       - run: |
           M='maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
