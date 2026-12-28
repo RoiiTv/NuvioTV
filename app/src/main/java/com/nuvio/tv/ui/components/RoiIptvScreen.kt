@@ -112,11 +112,18 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                 runCatching {
                     val xt = parseXtreamParams(u)
                     val (list, cacheRaw) = if (xt != null) {
-                        val apiList = runCatching { fetchXtreamApi(xt.first, xt.second, xt.third) }.getOrNull()
+                        val apiRes = runCatching { fetchXtreamApi(xt.first, xt.second, xt.third) }
+                        val apiList = apiRes.getOrNull()
                         if (!apiList.isNullOrEmpty()) {
                             apiList to toM3uCache(apiList)
                         } else {
-                            val raw = fetchText(u)
+                            val apiErr = apiRes.exceptionOrNull()?.message ?: "فارغ"
+                            val fallback = runCatching { fetchText(u) }
+                            val raw = fallback.getOrNull()
+                            if (raw.isNullOrBlank()) {
+                                val m3uErr = fallback.exceptionOrNull()?.message ?: "فشل"
+                                error("API: $apiErr | M3U: $m3uErr")
+                            }
                             parseM3u(raw) to raw
                         }
                     } else {
@@ -360,7 +367,7 @@ private fun resolveDoh(host: String): List<InetAddress>? = runCatching {
     } finally { c.disconnect() }
 }.getOrNull()
 
-private val Http by lazy { OkHttpClient.Builder().dns(RoiDohDns).connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).build() }
+private val Http by lazy { OkHttpClient.Builder().dns(RoiDohDns).followRedirects(true).followSslRedirects(true).connectTimeout(15, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).build() }
 private val JsonType = "application/json; charset=utf-8".toMediaType()
 
 private fun rpc(base: String, key: String, name: String, body: String): String {
@@ -411,19 +418,22 @@ private val IptvUserAgents = listOf(
 
 private fun fetchText(url: String): String {
     var lastCode = 0
+    var lastSnippet = ""
     for (ua in IptvUserAgents) {
         val req = Request.Builder()
             .url(url)
             .header("User-Agent", ua)
-            .header("Accept", "*/*")
+            .header("Accept", "application/json, text/plain, */*")
             .build()
         Http.newCall(req).execute().use { r ->
-            if (r.isSuccessful) return r.body?.string().orEmpty()
+            val body = r.body?.string().orEmpty()
+            if (r.isSuccessful) return body
             lastCode = r.code
-            if (r.code != 403 && r.code != 401 && r.code != 406) error("خطأ في السيرفر (${r.code})")
+            lastSnippet = body.replace(Regex("<[^>]*>"), " ").replace(Regex("\\s+"), " ").trim().take(120)
+            if (r.code != 403 && r.code != 401 && r.code != 406) error("HTTP ${r.code}: $lastSnippet")
         }
     }
-    error("سيرفر الـ IPTV رفض الطلب ($lastCode) — تأكد من الاشتراك أو الرابط")
+    error("رفض ($lastCode): ${lastSnippet.ifBlank { "بدون رسالة" }}")
 }
 
 private val LogoRe = Regex("""tvg-logo="([^"]*)"""")
