@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Roi TV — تعديل الملف الشخصي</title>
+  <style>
+    :root {
+      --bg1: #141021; --bg2: #0a090f; --card: #1a1628; --sf: #120f1d;
+      --bd: #2d2742; --v: #8e52c4; --vl: #a975db; --lav: #ede6f9;
+      --mut: #b3adc2; --err: #ff6e6e; --ok: #34d399;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, sans-serif; }
+    body {
+      margin: 0; min-height: 100vh;
+      background: linear-gradient(180deg, var(--bg1), var(--bg2));
+      color: #fff; display: flex; justify-content: center; padding: 22px 16px 40px;
+    }
+    .card {
+      width: 100%; max-width: 460px; background: var(--card);
+      border: 1px solid var(--bd); border-radius: 20px; padding: 22px;
+      box-shadow: 0 22px 60px rgba(0,0,0,0.48);
+    }
+    .brand { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+    .brand-l { display: flex; align-items: center; gap: 12px; }
+    .badge {
+      width: 42px; height: 42px; border-radius: 11px; background: var(--lav); color: #724ba6;
+      display: flex; align-items: center; justify-content: center; font-weight: 800; font-family: Georgia, serif; font-size: 17px;
+    }
+    h1 { margin: 0; font-size: 19px; }
+    .sub { color: var(--mut); font-size: 12px; margin-top: 2px; }
+    .pill {
+      padding: 6px 10px; border-radius: 9px; background: var(--sf); border: 1px solid var(--bd);
+      color: var(--vl); font-size: 12px; font-weight: 700; white-space: nowrap;
+    }
+    .preview-wrap { display: flex; flex-direction: column; align-items: center; margin: 12px 0 18px; }
+    .avatar {
+      width: 92px; height: 92px; border-radius: 50%; border: 3px solid var(--vl);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 32px; font-weight: 800; color: #fff; overflow: hidden;
+      background: #8e52c4;
+    }
+    .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .preview-name { margin-top: 8px; font-size: 15px; font-weight: 700; color: var(--lav); }
+    label { display: block; font-size: 12.5px; color: var(--lav); margin: 12px 0 6px; font-weight: 600; }
+    input[type="text"], input[type="url"], input[type="password"] {
+      width: 100%; padding: 12px 13px; border-radius: 10px;
+      border: 1px solid var(--bd); background: var(--sf); color: #fff; font-size: 14px; outline: none;
+    }
+    input:focus { border-color: var(--vl); }
+    .swatches { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+    .swatch {
+      width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent;
+      cursor: pointer; transition: transform 0.12s ease;
+    }
+    .swatch.active { border-color: #fff; transform: scale(1.12); box-shadow: 0 0 0 2px var(--vl); }
+    .check-row {
+      display: flex; align-items: center; gap: 9px; margin-top: 10px;
+      font-size: 13px; color: var(--mut); cursor: pointer;
+    }
+    .check-row input { width: 17px; height: 17px; accent-color: var(--v); margin: 0; }
+    .btn {
+      width: 100%; margin-top: 18px; padding: 13px; border: none; border-radius: 12px;
+      background: var(--v); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer;
+    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .msg { margin-top: 12px; font-size: 13px; text-align: center; min-height: 18px; line-height: 1.5; }
+    .msg.err { color: var(--err); }
+    .msg.ok { color: var(--ok); }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">
+      <div class="brand-l">
+        <div class="badge">Roi</div>
+        <div>
+          <h1>تعديل الملف الشخصي</h1>
+          <div class="sub">عدّل بياناتك من جوالك وتتحّدث على التلفزيون مباشرة</div>
+        </div>
+      </div>
+      <div id="codePill" class="pill">—</div>
+    </div>
+
+    <div class="preview-wrap">
+      <div id="avatarBox" class="avatar">R</div>
+      <div id="previewName" class="preview-name">ملف شخصي</div>
+    </div>
+
+    <form id="pfForm">
+      <label for="pName">الاسم</label>
+      <input id="pName" type="text" maxlength="24" placeholder="مثال: دحوم" />
+
+      <label>لون الصورة</label>
+      <div id="swatches" class="swatches"></div>
+
+      <label for="pAvatarUrl">رابط صورة مخصّصة (اختياري)</label>
+      <input id="pAvatarUrl" type="url" dir="ltr" placeholder="https://example.com/avatar.png" />
+
+      <label for="pPin">الرمز السري PIN (اختياري — 4 إلى 6 أرقام)</label>
+      <input id="pPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" dir="ltr" placeholder="اتركه فارغاً بدون تغيير" />
+
+      <label class="check-row">
+        <input id="clearPin" type="checkbox" />
+        <span>إزالة الرمز السري (PIN) عن هذا الملف</span>
+      </label>
+
+      <button id="saveBtn" class="btn" type="submit">حفظ وإرسال إلى التلفزيون</button>
+      <div id="msg" class="msg"></div>
+    </form>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://sxkxcxaxlotkuqysndll.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_HoYD4ILZo5Ut_ofHCgGe3A_0Jejngfd";
+    const COLORS = ["#8E52C4", "#5B6CE6", "#1FA2A6", "#10B981", "#F59E0B", "#EF4444", "#EC4899", "#64748B"];
+
+    const params = new URLSearchParams(window.location.search);
+    const code = (params.get("code") || "").trim().toUpperCase();
+    document.getElementById("codePill").textContent = code || "بدون رمز";
+
+    const pName = document.getElementById("pName");
+    const pAvatarUrl = document.getElementById("pAvatarUrl");
+    const pPin = document.getElementById("pPin");
+    const clearPin = document.getElementById("clearPin");
+    const avatarBox = document.getElementById("avatarBox");
+    const previewName = document.getElementById("previewName");
+    const swatches = document.getElementById("swatches");
+    const saveBtn = document.getElementById("saveBtn");
+    const msg = document.getElementById("msg");
+
+    let selectedColor = COLORS[0];
+
+    function showMsg(text, type) {
+      msg.textContent = text;
+      msg.className = "msg " + (type || "");
+    }
+
+    function renderSwatches() {
+      swatches.innerHTML = "";
+      for (const c of COLORS) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "swatch" + (c.toUpperCase() === selectedColor.toUpperCase() ? " active" : "");
+        b.style.background = c;
+        b.onclick = () => {
+          selectedColor = c;
+          renderSwatches();
+          updatePreview();
+        };
+        swatches.appendChild(b);
+      }
+    }
+
+    function updatePreview() {
+      const nm = pName.value.trim() || "ملف شخصي";
+      const url = pAvatarUrl.value.trim();
+      previewName.textContent = nm;
+      avatarBox.style.background = selectedColor;
+      if (url && /^https?:\/\//i.test(url)) {
+        avatarBox.innerHTML = "";
+        const img = document.createElement("img");
+        img.src = url;
+        img.onerror = () => { avatarBox.textContent = nm.slice(0, 1).toUpperCase(); };
+        avatarBox.appendChild(img);
+      } else {
+        avatarBox.textContent = nm.slice(0, 1).toUpperCase();
+      }
+    }
+
+    pName.oninput = updatePreview;
+    pAvatarUrl.oninput = updatePreview;
+    clearPin.onchange = () => { if (clearPin.checked) pPin.value = ""; pPin.disabled = clearPin.checked; };
+
+    async function rpc(name, body) {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${name}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "apikey": SUPABASE_ANON_KEY,
+          "Authorization": "Bearer " + SUPABASE_ANON_KEY
+        },
+        body: JSON.stringify(body)
+      });
+      if (!res.ok) throw new Error(await res.text() || ("HTTP " + res.status));
+      return res.json();
+    }
+
+    async function loadSession() {
+      if (!code) { showMsg("افتح الصفحة بمسح الباركود من التلفزيون.", "err"); return; }
+      try {
+        const data = await rpc("roi_get_profile_qr", { p_code: code });
+        if (!data) { showMsg("الرمز منتهي أو غير صحيح.", "err"); return; }
+        pName.value = data.name || "";
+        pAvatarUrl.value = data.avatar_url || "";
+        if (data.color) selectedColor = data.color;
+        renderSwatches();
+        updatePreview();
+      } catch (e) {
+        showMsg("تعذّر تحميل بيانات الملف: " + e.message, "err");
+      }
+    }
+
+    document.getElementById("pfForm").onsubmit = async (e) => {
+      e.preventDefault();
+      if (!code) return showMsg("افتح الصفحة بمسح الباركود من التلفزيون.", "err");
+      const name = pName.value.trim();
+      if (!name) return showMsg("اكتب اسم الملف الشخصي أولاً.", "err");
+      const pin = pPin.value.trim();
+      if (!clearPin.checked && pin && !/^\d{4,6}$/.test(pin)) {
+        return showMsg("الرمز السري لازم يكون من 4 إلى 6 أرقام.", "err");
+      }
+
+      saveBtn.disabled = true;
+      showMsg("جاري الإرسال إلى التلفزيون...");
+      try {
+        const ok = await rpc("roi_submit_profile_qr", {
+          p_code: code,
+          p_name: name,
+          p_color: selectedColor,
+          p_avatar_url: pAvatarUrl.value.trim() || null,
+          p_pin: clearPin.checked ? null : (pin || null),
+          p_clear_pin: clearPin.checked
+        });
+        if (!ok) throw new Error("انتهت صلاحية الرمز، جدّد الباركود على التلفزيون.");
+        showMsg("تم الحفظ! شوف شاشة التلفزيون الحين.", "ok");
+      } catch (err) {
+        showMsg("فشل الحفظ: " + err.message, "err");
+      } finally {
+        saveBtn.disabled = false;
+      }
+    };
+
+    renderSwatches();
+    updatePreview();
+    loadSession();
+  </script>
+</body>
+</html>
