@@ -30,25 +30,28 @@ fun BrandWordmark(
     alpha: Float = 1f,
     drawableOverride: Int? = null
 ) {
-    // Exact square Roi badge matching IMG_4445.png (no TV text, no RTL flip)
     Box(
-        modifier = modifier
-            .alpha(alpha)
-            .size(38.dp)
-            .background(
-                color = RoiLavender,
-                shape = RoundedCornerShape(8.dp)
-            )
-            .padding(2.dp),
+        modifier = modifier.alpha(alpha),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = "Roi",
-            color = RoiViolet,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Serif,
-            maxLines = 1
-        )
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .background(
+                    color = RoiLavender,
+                    shape = RoundedCornerShape(9.dp)
+                )
+                .padding(2.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "Roi",
+                color = RoiViolet,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Serif,
+                maxLines = 1
+            )
+        }
     }
 }
