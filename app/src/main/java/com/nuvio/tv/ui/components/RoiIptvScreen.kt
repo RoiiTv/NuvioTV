@@ -4,15 +4,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -20,7 +17,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
@@ -53,7 +49,9 @@ data class RoiIptvChannel(val name: String, val url: String, val logo: String? =
 
 private val BgTop = Color(0xFF141021)
 private val BgBot = Color(0xFF0A090F)
-private val CardBg = Color(0xFF1A1628)
+private val CardBg = Color(0xFF171326)
+private val PanelBg = Color(0xFF120F1E)
+private val RowBg = Color(0xFF1B162C)
 private val Violet = Color(0xFF8E52C4)
 private val Ring = Color(0xFFA975DB)
 private val Lav = Color(0xFFEDE6F9)
@@ -62,19 +60,29 @@ private val BorderSub = Color(0xFF2D2742)
 
 private const val PREFS = "roi_iptv_prefs"
 private const val K_URL = "m3u_url"
-private const val K_MODE = "mode"
-private const val K_HOST = "xtream_host"
-private const val K_USER = "xtream_user"
-private const val K_PASS = "xtream_pass"
 private const val K_CACHE = "m3u_cache"
+private const val K_FMT = "stream_fmt"
+private const val K_FAVS = "roi_iptv_favs"
+private const val K_RECENTS = "roi_iptv_recents"
 private const val DEF_SB = "https://sxkxcxaxlotkuqysndll.supabase.co"
 private const val PORTAL = "https://d7oomqqwweerrrr-sudo.github.io/NuvioTV/iptv.html"
+
+private const val CAT_ALL = "__ALL__"
+private const val CAT_FAVS = "__FAVS__"
+private const val CAT_RECENTS = "__RECENTS__"
 
 private fun sbUrl(): String {
     val r = BuildConfig.SUPABASE_URL.trim().trimEnd('/')
     return if (r.startsWith("http://") || r.startsWith("https://")) r else DEF_SB
 }
 private fun sbKey(): String = BuildConfig.SUPABASE_ANON_KEY.trim()
+
+private fun loadSet(prefs: android.content.SharedPreferences, key: String): List<String> =
+    prefs.getString(key, "").orEmpty().split("\n").filter { it.isNotBlank() }
+
+private fun saveSet(prefs: android.content.SharedPreferences, key: String, items: List<String>) {
+    prefs.edit().putString(key, items.take(80).joinToString("\n")).apply()
+}
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -84,24 +92,36 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
     val scope = rememberCoroutineScope()
 
     var savedUrl by remember { mutableStateOf(prefs.getString(K_URL, "").orEmpty()) }
-    var setupMode by remember { mutableStateOf("qr") }
-    var m3uInput by remember { mutableStateOf(savedUrl) }
-    var xHost by remember { mutableStateOf(prefs.getString(K_HOST, "").orEmpty()) }
-    var xUser by remember { mutableStateOf(prefs.getString(K_USER, "").orEmpty()) }
-    var xPass by remember { mutableStateOf(prefs.getString(K_PASS, "").orEmpty()) }
-
     var channels by remember { mutableStateOf<List<RoiIptvChannel>>(emptyList()) }
-    var group by remember { mutableStateOf("الكل") }
+    var selectedCat by remember { mutableStateOf(CAT_ALL) }
     var query by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
     var showSetup by remember { mutableStateOf(savedUrl.isBlank()) }
+    var streamFmt by remember { mutableStateOf(prefs.getString(K_FMT, "m3u8").orEmpty().ifBlank { "m3u8" }) }
+
+    var favUrls by remember { mutableStateOf(loadSet(prefs, K_FAVS).toSet()) }
+    var recentUrls by remember { mutableStateOf(loadSet(prefs, K_RECENTS)) }
+    var previewChannel by remember { mutableStateOf<RoiIptvChannel?>(null) }
 
     var qrNonce by remember { mutableIntStateOf(0) }
     var qrCode by remember { mutableStateOf<String?>(null) }
     var qrBmp by remember { mutableStateOf<Bitmap?>(null) }
     var qrStatus by remember { mutableStateOf("جاري تجهيز الباركود...") }
     var qrErr by remember { mutableStateOf<String?>(null) }
+
+    fun toggleFav(ch: RoiIptvChannel) {
+        val next = if (favUrls.contains(ch.url)) favUrls - ch.url else favUrls + ch.url
+        favUrls = next
+        saveSet(prefs, K_FAVS, next.toList())
+    }
+
+    fun play(ch: RoiIptvChannel) {
+        val nextRecent = listOf(ch.url) + recentUrls.filter { it != ch.url }
+        recentUrls = nextRecent.take(40)
+        saveSet(prefs, K_RECENTS, recentUrls)
+        onPlayChannel(applyFmt(ch.url, streamFmt), ch.name, ch.logo)
+    }
 
     fun load(url: String) {
         val u = url.trim()
@@ -110,25 +130,29 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
         scope.launch {
             val res = withContext(Dispatchers.IO) {
                 runCatching {
-                    val xt = parseXtreamParams(u)
+                    val (cleanUrl, selectedCats) = extractRoiCats(u)
+                    val xt = parseXtreamParams(cleanUrl)
+                    val fmt = xt?.fourth ?: streamFmt
                     val (list, cacheRaw) = if (xt != null) {
-                        val apiRes = runCatching { fetchXtreamApi(xt.first, xt.second, xt.third) }
+                        val apiRes = runCatching { fetchXtreamApi(xt.host, xt.user, xt.pass, fmt, selectedCats) }
                         val apiList = apiRes.getOrNull()
                         if (!apiList.isNullOrEmpty()) {
                             apiList to toM3uCache(apiList)
                         } else {
                             val apiErr = apiRes.exceptionOrNull()?.message ?: "فارغ"
-                            val fallback = runCatching { fetchText(u) }
+                            val fallback = runCatching { fetchText(cleanUrl) }
                             val raw = fallback.getOrNull()
                             if (raw.isNullOrBlank()) {
                                 val m3uErr = fallback.exceptionOrNull()?.message ?: "فشل"
                                 error("API: $apiErr | M3U: $m3uErr")
                             }
-                            parseM3u(raw) to raw
+                            val parsed = filterByGroups(parseM3u(raw), selectedCats)
+                            parsed to toM3uCache(parsed)
                         }
                     } else {
-                        val raw = fetchText(u)
-                        parseM3u(raw) to raw
+                        val raw = fetchText(cleanUrl)
+                        val parsed = filterByGroups(parseM3u(raw), selectedCats)
+                        parsed to toM3uCache(parsed)
                     }
                     if (list.isEmpty()) error("القائمة فارغة أو الرابط غير صالح.")
                     prefs.edit().putString(K_URL, u).putString(K_CACHE, cacheRaw.take(400_000)).apply()
@@ -137,7 +161,17 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
             }
             loading = false
             res.onSuccess { list ->
-                savedUrl = u; m3uInput = u; channels = list; group = "الكل"; showSetup = false; qrErr = null
+                val newFmt = parseXtreamParams(extractRoiCats(u).first)?.fourth
+                if (newFmt != null) {
+                    streamFmt = newFmt
+                    prefs.edit().putString(K_FMT, newFmt).apply()
+                }
+                savedUrl = u
+                channels = list
+                selectedCat = CAT_ALL
+                previewChannel = list.firstOrNull()
+                showSetup = false
+                qrErr = null
             }.onFailure { e ->
                 val m = e.message ?: "تعذّر تحميل القائمة."; err = m; qrErr = m
             }
@@ -147,13 +181,17 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
     LaunchedEffect(Unit) {
         prefs.getString(K_CACHE, null)?.takeIf { it.isNotBlank() }?.let { cached ->
             val p = withContext(Dispatchers.Default) { parseM3u(cached) }
-            if (p.isNotEmpty()) { channels = p; showSetup = false }
+            if (p.isNotEmpty()) {
+                channels = p
+                previewChannel = p.firstOrNull()
+                showSetup = false
+            }
         }
         if (savedUrl.isNotBlank() && channels.isEmpty()) load(savedUrl)
     }
 
-    LaunchedEffect(showSetup, setupMode, qrNonce) {
-        if (!showSetup || setupMode != "qr") return@LaunchedEffect
+    LaunchedEffect(showSetup, qrNonce) {
+        if (!showSetup) return@LaunchedEffect
         qrCode = null; qrBmp = null; qrErr = null; qrStatus = "جاري تجهيز الباركود..."
         val key = sbKey()
         if (key.isBlank()) { qrErr = "مفتاح Supabase غير مضبوط."; return@LaunchedEffect }
@@ -163,7 +201,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
         val link = "$PORTAL?code=${withContext(Dispatchers.Default) { URLEncoder.encode(code, "UTF-8") }}"
         qrBmp = withContext(Dispatchers.Default) { runCatching { QrCodeGenerator.generate(link, 512, 2) }.getOrNull() }
         qrCode = code
-        qrStatus = "امسح الباركود بجوالك لإضافة القائمة"
+        qrStatus = "امسح الباركود بجوالك لإضافة اشتراكك"
         repeat(200) {
             delay(3000)
             val polled = withContext(Dispatchers.IO) { runCatching { pollQr(sbUrl(), key, code) }.getOrNull() }
@@ -174,63 +212,250 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
 
     BackHandler { if (showSetup && channels.isNotEmpty()) showSetup = false else onClose() }
 
-    val groups = remember(channels) { listOf("الكل") + channels.map { it.group }.filter { it.isNotBlank() }.distinct().sorted() }
-    val filtered = remember(channels, group, query) {
+    val groupCounts = remember(channels) {
+        channels.groupingBy { it.group.ifBlank { "عام" } }.eachCount().entries.sortedBy { it.key }
+    }
+    val recentCount = remember(channels, recentUrls) {
+        val set = recentUrls.toSet()
+        channels.count { set.contains(it.url) }
+    }
+    val filtered = remember(channels, selectedCat, query, favUrls, recentUrls) {
         val q = query.trim().lowercase()
-        channels.filter { (group == "الكل" || it.group == group) && (q.isEmpty() || it.name.lowercase().contains(q) || it.group.lowercase().contains(q)) }
+        val base = when (selectedCat) {
+            CAT_ALL -> channels
+            CAT_FAVS -> channels.filter { favUrls.contains(it.url) }
+            CAT_RECENTS -> {
+                val map = channels.associateBy { it.url }
+                recentUrls.mapNotNull { map[it] }
+            }
+            else -> channels.filter { it.group.ifBlank { "عام" } == selectedCat }
+        }
+        if (q.isEmpty()) base else base.filter { it.name.lowercase().contains(q) || it.group.lowercase().contains(q) }
     }
 
-    Box(modifier.fillMaxSize().background(Brush.verticalGradient(listOf(BgTop, BgBot))).padding(horizontal = 36.dp, vertical = 22.dp)) {
+    LaunchedEffect(filtered) {
+        if (previewChannel == null || (filtered.isNotEmpty() && filtered.none { it.url == previewChannel?.url })) {
+            previewChannel = filtered.firstOrNull()
+        }
+    }
+
+    Box(
+        modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(BgTop, BgBot)))
+            .padding(horizontal = 24.dp, vertical = 16.dp)
+    ) {
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            // Top Header Bar
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     BrandWordmark()
                     Column {
-                        Text("القنوات المباشرة", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text(if (channels.isNotEmpty()) "${filtered.size} قناة" else "ربط بالباركود أو الإدخال اليدوي", color = Muted, fontSize = 13.sp)
+                        Text("بث مباشر", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (channels.isNotEmpty()) "${filtered.size} قناة" else "ربط بالباركود فقط",
+                            color = Muted,
+                            fontSize = 12.sp
+                        )
+                    }
+                    if (!showSetup && channels.isNotEmpty()) {
+                        Spacer(Modifier.width(8.dp))
+                        RoiInput(query, { query = it }, "ابحث عن قناة...", Modifier.width(230.dp))
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (savedUrl.isNotBlank() && !showSetup) PillBtn(if (loading) "جاري التحديث..." else "تحديث", false) { if (!loading) load(savedUrl) }
-                    PillBtn(if (showSetup && channels.isNotEmpty()) "إلغاء" else "تغيير القائمة", showSetup) { showSetup = !(showSetup && channels.isNotEmpty()) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (savedUrl.isNotBlank() && !showSetup) {
+                        PillBtn(if (streamFmt == "m3u8") "HLS" else "TS", true) {
+                            val next = if (streamFmt == "m3u8") "ts" else "m3u8"
+                            streamFmt = next
+                            prefs.edit().putString(K_FMT, next).apply()
+                        }
+                        PillBtn(if (loading) "تحديث..." else "تحديث", false) { if (!loading) load(savedUrl) }
+                    }
+                    PillBtn(if (showSetup && channels.isNotEmpty()) "إلغاء" else "تغيير القائمة (QR)", showSetup) {
+                        showSetup = !(showSetup && channels.isNotEmpty())
+                    }
                     PillBtn("رجوع", false, onClose)
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(14.dp))
 
             if (showSetup) {
                 SetupPanel(
-                    mode = setupMode, onMode = { setupMode = it; err = null; qrErr = null },
-                    qrCode = qrCode, qrBmp = qrBmp, qrStatus = qrStatus, qrErr = qrErr, onRefresh = { qrNonce++ },
-                    m3u = m3uInput, onM3u = { m3uInput = it },
-                    host = xHost, onHost = { xHost = it }, user = xUser, onUser = { xUser = it }, pass = xPass, onPass = { xPass = it },
-                    loading = loading, err = err,
-                    onSave = {
-                        prefs.edit().putString(K_MODE, setupMode).putString(K_HOST, xHost.trim()).putString(K_USER, xUser.trim()).putString(K_PASS, xPass).apply()
-                        val target = if (setupMode == "xtream") xtreamUrl(xHost, xUser, xPass) else m3uInput.trim()
-                        if (target.isBlank()) err = "أكمل بيانات القائمة أولاً." else load(target)
-                    },
+                    qrCode = qrCode,
+                    qrBmp = qrBmp,
+                    qrStatus = qrStatus,
+                    qrErr = qrErr,
+                    loading = loading,
+                    onRefresh = { qrNonce++ },
                     onClear = if (savedUrl.isNotBlank()) ({
-                        prefs.edit().clear().apply(); savedUrl = ""; m3uInput = ""; channels = emptyList(); err = null; qrErr = null; qrNonce++
+                        prefs.edit().clear().apply()
+                        savedUrl = ""
+                        channels = emptyList()
+                        favUrls = emptySet()
+                        recentUrls = emptyList()
+                        previewChannel = null
+                        err = null
+                        qrErr = null
+                        qrNonce++
                     }) else null
                 )
             } else {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    RoiInput(query, { query = it }, "ابحث عن قناة...", Modifier.width(260.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
-                        items(groups) { g -> PillBtn(g, group == g) { group = g } }
-                    }
+                err?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, color = Color(0xFFFF6E6E), fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
                 }
-                Spacer(Modifier.height(16.dp))
-                err?.takeIf { it.isNotBlank() }?.let { Text(it, color = Color(0xFFFF6E6E), fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp)) }
-                if (filtered.isEmpty()) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(if (loading) "جاري تحميل القنوات..." else "لا توجد قنوات مطابقة للبحث", color = Muted, fontSize = 16.sp)
+                // Classic 3-Column IPTV Layout (Categories | Channels | Preview)
+                Row(
+                    Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Column 1: Categories
+                    Column(
+                        Modifier
+                            .width(235.dp)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(PanelBg)
+                            .border(1.dp, BorderSub, RoundedCornerShape(14.dp))
+                            .padding(8.dp)
+                    ) {
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            item {
+                                CatRow("الكل", channels.size, selectedCat == CAT_ALL) { selectedCat = CAT_ALL }
+                            }
+                            item {
+                                CatRow("المفضلة ★", favUrls.size, selectedCat == CAT_FAVS) { selectedCat = CAT_FAVS }
+                            }
+                            item {
+                                CatRow("شوهدت مؤخراً", recentCount, selectedCat == CAT_RECENTS) { selectedCat = CAT_RECENTS }
+                            }
+                            item {
+                                Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(BorderSub))
+                            }
+                            items(groupCounts) { (gName, count) ->
+                                CatRow(gName, count, selectedCat == gName) { selectedCat = gName }
+                            }
+                        }
                     }
-                } else {
-                    LazyVerticalGrid(GridCells.Adaptive(190.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        items(filtered) { ch -> ChannelCard(ch) { onPlayChannel(ch.url, ch.name, ch.logo) } }
+
+                    // Column 2: Numbered Channel List
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(PanelBg)
+                            .border(1.dp, BorderSub, RoundedCornerShape(14.dp))
+                            .padding(8.dp)
+                    ) {
+                        if (filtered.isEmpty()) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text(
+                                    if (loading) "جاري تحميل القنوات..." else "لا توجد قنوات في هذا القسم",
+                                    color = Muted,
+                                    fontSize = 14.sp
+                                )
+                            }
+                        } else {
+                            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                itemsIndexed(filtered, key = { idx, ch -> "${idx}_${ch.url}" }) { idx, ch ->
+                                    ChannelListRow(
+                                        index = idx + 1,
+                                        ch = ch,
+                                        isSelected = previewChannel?.url == ch.url,
+                                        isFav = favUrls.contains(ch.url),
+                                        onFocus = { previewChannel = ch },
+                                        onClick = { play(ch) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Column 3: Preview & Controls
+                    val pCh = previewChannel
+                    Column(
+                        Modifier
+                            .width(290.dp)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(PanelBg)
+                            .border(1.dp, BorderSub, RoundedCornerShape(14.dp))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(175.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF0A0812))
+                                    .border(1.dp, BorderSub, RoundedCornerShape(12.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (pCh != null && !pCh.logo.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = pCh.logo,
+                                        contentDescription = pCh.name,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.fillMaxSize().padding(18.dp)
+                                    )
+                                } else {
+                                    Text(
+                                        text = pCh?.name?.take(3)?.uppercase() ?: "TV",
+                                        color = Ring,
+                                        fontSize = 34.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            if (pCh != null) {
+                                Text(
+                                    text = pCh.name,
+                                    color = Color.White,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Violet.copy(0.25f))
+                                        .border(1.dp, Ring.copy(0.45f), RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = pCh.group.ifBlank { "عام" },
+                                        color = Lav,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            } else {
+                                Text("اختر قناة للمعاينة", color = Muted, fontSize = 14.sp)
+                            }
+                        }
+
+                        if (pCh != null) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                PillBtn("▶ تشغيل القناة", true, Modifier.fillMaxWidth()) { play(pCh) }
+                                val isFav = favUrls.contains(pCh.url)
+                                PillBtn(
+                                    if (isFav) "★ إزالة من المفضلة" else "☆ إضافة إلى المفضلة",
+                                    isFav,
+                                    Modifier.fillMaxWidth()
+                                ) { toggleFav(pCh) }
+                            }
+                        }
                     }
                 }
             }
@@ -241,52 +466,62 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun SetupPanel(
-    mode: String, onMode: (String) -> Unit,
-    qrCode: String?, qrBmp: Bitmap?, qrStatus: String, qrErr: String?, onRefresh: () -> Unit,
-    m3u: String, onM3u: (String) -> Unit,
-    host: String, onHost: (String) -> Unit, user: String, onUser: (String) -> Unit, pass: String, onPass: (String) -> Unit,
-    loading: Boolean, err: String?, onSave: () -> Unit, onClear: (() -> Unit)?
+    qrCode: String?,
+    qrBmp: Bitmap?,
+    qrStatus: String,
+    qrErr: String?,
+    loading: Boolean,
+    onRefresh: () -> Unit,
+    onClear: (() -> Unit)?
 ) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CardBg).border(1.dp, BorderSub, RoundedCornerShape(18.dp)).padding(24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PillBtn("الباركود (QR)", mode == "qr") { onMode("qr") }
-            PillBtn("يدوي: رابط M3U", mode == "m3u") { onMode("m3u") }
-            PillBtn("يدوي: Xtream Codes", mode == "xtream") { onMode("xtream") }
-        }
-        if (mode == "qr") {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                Box(Modifier.size(210.dp).clip(RoundedCornerShape(16.dp)).background(if (qrBmp != null) Color.White else Color(0xFF231D38)).border(1.5.dp, Ring.copy(0.55f), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                    if (qrBmp != null) Image(qrBmp.asImageBitmap(), "QR", Modifier.fillMaxSize().padding(10.dp), contentScale = ContentScale.Fit)
-                    else Text(if (!qrErr.isNullOrBlank()) "تعذّر التوليد" else "جاري التحضير...", color = Lav, fontSize = 14.sp, textAlign = TextAlign.Center)
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("ربط قائمة IPTV بالباركود", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                    Text("1. وجّه كاميرا جوالك نحو الباركود.\n2. أدخل رابط M3U أو بيانات Xtream.\n3. اضغط إرسال وستظهر القنوات تلقائيًا.", color = Lav, fontSize = 14.sp, lineHeight = 22.sp)
-                    qrCode?.let { Text("الرمز: $it", color = Ring, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
-                    Text(if (loading) "جاري تحميل القنوات..." else qrStatus, color = Muted, fontSize = 13.sp)
-                    qrErr?.takeIf { it.isNotBlank() }?.let { Text(it, color = Color(0xFFFF6E6E), fontSize = 13.sp) }
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        PillBtn("تجديد الباركود", true, onRefresh)
-                        if (onClear != null) PillBtn("مسح القائمة", false, onClear)
-                    }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier
+                .fillMaxWidth(0.88f)
+                .clip(RoundedCornerShape(22.dp))
+                .background(CardBg)
+                .border(1.dp, BorderSub, RoundedCornerShape(22.dp))
+                .padding(32.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(36.dp)
+        ) {
+            Box(
+                Modifier
+                    .size(230.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(if (qrBmp != null) Color.White else Color(0xFF231D38))
+                    .border(2.dp, Ring.copy(0.65f), RoundedCornerShape(18.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (qrBmp != null) {
+                    Image(qrBmp.asImageBitmap(), "QR", Modifier.fillMaxSize().padding(12.dp), contentScale = ContentScale.Fit)
+                } else {
+                    Text(
+                        if (!qrErr.isNullOrBlank()) "تعذّر التوليد" else "جاري التحضير...",
+                        color = Lav,
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(if (mode == "m3u") "إضافة رابط M3U يدوياً" else "إضافة بيانات Xtream Codes يدوياً", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                if (mode == "m3u") {
-                    RoiInput(m3u, onM3u, "https://example.com/playlist.m3u", Modifier.fillMaxWidth())
-                } else {
-                    RoiInput(host, onHost, "رابط السيرفر (http://server.com:8080)", Modifier.fillMaxWidth())
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        RoiInput(user, onUser, "اسم المستخدم", Modifier.weight(1f))
-                        RoiInput(pass, onPass, "كلمة المرور", Modifier.weight(1f), isPwd = true)
-                    }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("ربط اشتراك القنوات بالباركود", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "1. وجّه كاميرا جوالك نحو الباركود.\n2. أدخل بيانات اشتراكك في الصفحة.\n3. اضغط إرسال وستظهر قنواتك هنا تلقائيًا.",
+                    color = Lav,
+                    fontSize = 15.sp,
+                    lineHeight = 24.sp
+                )
+                qrCode?.let {
+                    Text("الرمز: $it", color = Ring, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
-                err?.takeIf { it.isNotBlank() }?.let { Text(it, color = Color(0xFFFF6E6E), fontSize = 13.sp) }
+                Text(if (loading) "جاري تحميل القنوات..." else qrStatus, color = Muted, fontSize = 13.sp)
+                qrErr?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, color = Color(0xFFFF6E6E), fontSize = 13.sp)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PillBtn(if (loading) "جاري التحميل..." else "حفظ وتشغيل القائمة", true) { if (!loading) onSave() }
-                    if (onClear != null) PillBtn("مسح القائمة", false, onClear)
+                    PillBtn("تجديد الباركود", true, onClick = onRefresh)
+                    if (onClear != null) PillBtn("مسح القائمة", false, onClick = onClear)
                 }
             }
         }
@@ -295,36 +530,134 @@ private fun SetupPanel(
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun ChannelCard(ch: RoiIptvChannel, onClick: () -> Unit) {
-    val sh = RoundedCornerShape(14.dp)
+private fun CatRow(title: String, count: Int, active: Boolean, onClick: () -> Unit) {
+    val sh = RoundedCornerShape(9.dp)
     Surface(
         onClick = onClick,
         shape = ClickableSurfaceDefaults.shape(sh),
-        colors = ClickableSurfaceDefaults.colors(containerColor = CardBg, focusedContainerColor = Color(0xFF261E3C), contentColor = Lav, focusedContentColor = Color.White),
-        border = ClickableSurfaceDefaults.border(border = Border(BorderStroke(1.dp, BorderSub), shape = sh), focusedBorder = Border(BorderStroke(2.dp, Ring), shape = sh)),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f)
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (active) Violet.copy(0.65f) else RowBg,
+            focusedContainerColor = Violet,
+            contentColor = if (active) Color.White else Lav,
+            focusedContentColor = Color.White
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(BorderStroke(1.dp, if (active) Ring else BorderSub), shape = sh),
+            focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = sh)
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.fillMaxWidth().height(82.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF110E1B)), contentAlignment = Alignment.Center) {
-                if (!ch.logo.isNullOrBlank()) AsyncImage(ch.logo, ch.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(10.dp))
-                else Text(ch.name.take(2).uppercase(), color = Lav, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            }
-            Text(ch.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            Text(ch.group, color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = title,
+                fontSize = 13.sp,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(end = 8.dp)
+            )
+            Text(
+                text = count.toString(),
+                color = if (active) Color.White else Muted,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
+            )
         }
     }
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun PillBtn(label: String, active: Boolean, onClick: () -> Unit) {
+private fun ChannelListRow(
+    index: Int,
+    ch: RoiIptvChannel,
+    isSelected: Boolean,
+    isFav: Boolean,
+    onFocus: () -> Unit,
+    onClick: () -> Unit
+) {
+    val sh = RoundedCornerShape(9.dp)
+    Surface(
+        onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(sh),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (isSelected) Violet.copy(0.32f) else RowBg,
+            focusedContainerColor = Violet.copy(0.75f),
+            contentColor = Lav,
+            focusedContentColor = Color.White
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(BorderStroke(1.dp, if (isSelected) Ring else BorderSub), shape = sh),
+            focusedBorder = Border(BorderStroke(2.dp, Ring), shape = sh)
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.015f),
+        modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) onFocus() }
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = index.toString(),
+                color = if (isSelected) Color.White else Muted,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.width(34.dp),
+                textAlign = TextAlign.Center
+            )
+            Box(
+                Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(Color(0xFF0E0B18)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (!ch.logo.isNullOrBlank()) {
+                    AsyncImage(ch.logo, ch.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(3.dp))
+                } else {
+                    Text(ch.name.take(2).uppercase(), color = Ring, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Text(
+                text = ch.name,
+                fontSize = 14.sp,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (isFav) {
+                Text("★", color = Ring, fontSize = 14.sp)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun PillBtn(label: String, active: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val sh = RoundedCornerShape(10.dp)
     Surface(
         onClick = onClick,
         shape = ClickableSurfaceDefaults.shape(sh),
-        colors = ClickableSurfaceDefaults.colors(containerColor = if (active) Violet.copy(0.55f) else Color(0xFF1E192E), focusedContainerColor = Violet, contentColor = if (active) Color.White else Lav, focusedContentColor = Color.White),
-        border = ClickableSurfaceDefaults.border(border = Border(BorderStroke(1.dp, BorderSub), shape = sh), focusedBorder = Border(BorderStroke(2.dp, Ring), shape = sh)),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f)
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (active) Violet.copy(0.65f) else Color(0xFF1E192E),
+            focusedContainerColor = Violet,
+            contentColor = if (active) Color.White else Lav,
+            focusedContentColor = Color.White
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(BorderStroke(1.dp, if (active) Ring else BorderSub), shape = sh),
+            focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = sh)
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+        modifier = modifier
     ) {
         Box(Modifier.padding(horizontal = 16.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
             Text(label, fontSize = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
@@ -337,9 +670,25 @@ private fun PillBtn(label: String, active: Boolean, onClick: () -> Unit) {
 private fun RoiInput(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, isPwd: Boolean = false) {
     var f by remember { mutableStateOf(false) }
     val bd by animateColorAsState(if (f) Ring else BorderSub, tween(140), label = "ib")
-    Box(modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFF120F1D)).border(1.5.dp, bd, RoundedCornerShape(10.dp)).onFocusChanged { f = it.isFocused }.padding(horizontal = 14.dp, vertical = 10.dp)) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF120F1D))
+            .border(1.5.dp, bd, RoundedCornerShape(10.dp))
+            .onFocusChanged { f = it.isFocused }
+            .padding(horizontal = 14.dp, vertical = 9.dp)
+    ) {
         if (value.isEmpty()) Text(hint, color = Muted.copy(0.65f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        BasicTextField(value, onChange, singleLine = true, cursorBrush = SolidColor(Ring), visualTransformation = if (isPwd) PasswordVisualTransformation() else VisualTransformation.None, keyboardOptions = if (isPwd) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default, textStyle = TextStyle(color = Color.White, fontSize = 13.sp), modifier = Modifier.fillMaxWidth())
+        BasicTextField(
+            value,
+            onChange,
+            singleLine = true,
+            cursorBrush = SolidColor(Ring),
+            visualTransformation = if (isPwd) PasswordVisualTransformation() else VisualTransformation.None,
+            keyboardOptions = if (isPwd) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default,
+            textStyle = TextStyle(color = Color.White, fontSize = 13.sp),
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -456,7 +805,36 @@ private fun parseM3u(raw: String): List<RoiIptvChannel> {
     return out
 }
 
-private fun parseXtreamParams(url: String): Triple<String, String, String>? {
+private data class XtParams(val host: String, val user: String, val pass: String, val fourth: String)
+
+private fun extractRoiCats(rawUrl: String): Pair<String, Set<String>> {
+    val idx = rawUrl.indexOf('?')
+    if (idx < 0) return rawUrl to emptySet()
+    val base = rawUrl.substring(0, idx)
+    val q = rawUrl.substring(idx + 1)
+    val kept = mutableListOf<String>()
+    val cats = mutableSetOf<String>()
+    for (part in q.split("&")) {
+        if (part.isBlank()) continue
+        val eq = part.indexOf('=')
+        val k = if (eq > 0) part.substring(0, eq) else part
+        val v = if (eq > 0) URLDecoder.decode(part.substring(eq + 1), "UTF-8") else ""
+        if (k.equals("roi_cats", ignoreCase = true)) {
+            v.split(",").map { it.trim() }.filter { it.isNotBlank() }.forEach { cats.add(it) }
+        } else kept.add(part)
+    }
+    return (if (kept.isEmpty()) base else "$base?${kept.joinToString("&")}") to cats
+}
+
+private fun filterByGroups(list: List<RoiIptvChannel>, cats: Set<String>): List<RoiIptvChannel> =
+    if (cats.isEmpty()) list else list.filter { it.group in cats }.ifEmpty { list }
+
+private fun applyFmt(url: String, fmt: String): String =
+    if (url.contains("/live/") && (url.endsWith(".m3u8") || url.endsWith(".ts")))
+        url.replace(Regex("""\.(m3u8|ts)$"""), ".$fmt")
+    else url
+
+private fun parseXtreamParams(url: String): XtParams? {
     if (!url.contains("/get.php?", ignoreCase = true)) return null
     return runCatching {
         val u = URL(url)
@@ -468,11 +846,12 @@ private fun parseXtreamParams(url: String): Triple<String, String, String>? {
         }.toMap()
         val user = q["username"].orEmpty().trim()
         val pass = q["password"].orEmpty()
-        if (user.isBlank() || pass.isBlank()) null else Triple(host, user, pass)
+        val out = if (q["output"].equals("ts", ignoreCase = true)) "ts" else "m3u8"
+        if (user.isBlank() || pass.isBlank()) null else XtParams(host, user, pass, out)
     }.getOrNull()
 }
 
-private fun fetchXtreamApi(host: String, user: String, pass: String): List<RoiIptvChannel> {
+private fun fetchXtreamApi(host: String, user: String, pass: String, fmt: String, selectedCats: Set<String>): List<RoiIptvChannel> {
     val eu = URLEncoder.encode(user, "UTF-8")
     val ep = URLEncoder.encode(pass, "UTF-8")
     val catsMap = mutableMapOf<String, String>()
@@ -491,12 +870,14 @@ private fun fetchXtreamApi(host: String, user: String, pass: String): List<RoiIp
     val out = mutableListOf<RoiIptvChannel>()
     for (i in 0 until sArr.length()) {
         val o = sArr.optJSONObject(i) ?: continue
+        val cid = o.optString("category_id").trim()
+        if (selectedCats.isNotEmpty() && cid !in selectedCats) continue
         val sid = o.optString("stream_id").trim()
         if (sid.isBlank()) continue
         val nm = o.optString("name").trim().ifBlank { "قناة ${out.size + 1}" }
         val logo = o.optString("stream_icon").trim().takeIf { it.startsWith("http") }
-        val grp = catsMap[o.optString("category_id").trim()] ?: "عام"
-        out.add(RoiIptvChannel(nm, "$host/live/$eu/$ep/$sid.m3u8", logo, grp))
+        val grp = catsMap[cid] ?: "عام"
+        out.add(RoiIptvChannel(nm, "$host/live/$eu/$ep/$sid.$fmt", logo, grp))
     }
     return out
 }
