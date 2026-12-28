@@ -227,40 +227,25 @@ jobs:
           PYSB
       - name: Hook RoiProfileQrCard into EditProfileOverlay
         run: |
+          [ -f app/src/main/java/com/nuvio/tv/ui/components/RoiProfileQrCard.kt ] || { echo "::error::RoiProfileQrCard.kt missing"; exit 1; }
           python3 - << 'PYQR'
+          import re
           from pathlib import Path
           p = Path("app/src/main/java/com/nuvio/tv/ui/screens/profile/ProfileSelectionScreen.kt")
           t = p.read_text(encoding="utf-8")
           imp = "import com.nuvio.tv.ui.components.ProfileEditorTabs"
-          if "RoiProfileQrCard" not in t and imp in t:
+          if "import com.nuvio.tv.ui.components.RoiProfileQrCard" not in t:
+              assert imp in t, "ProfileEditorTabs import not found"
               t = t.replace(imp, imp + "\nimport com.nuvio.tv.ui.components.RoiProfileQrCard", 1)
-          anchor = """                    ProfileEditorTabs(
-                        selectedTab = selectedEditorTab,
-                        showBackgroundTab = hasProfileBackgroundAccess,
-                        onTabSelected = { selectedEditorTab = it },
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    )"""
-          inject = anchor + """
-
-                    RoiProfileQrCard(
-                        profile = profile,
-                        onApply = { qr ->
-                            onSaveProfile(
-                                profile.copy(
-                                    name = qr.name ?: profile.name,
-                                    avatarColorHex = qr.color ?: profile.avatarColorHex,
-                                    avatarUrl = qr.avatarUrl ?: profile.avatarUrl,
-                                    avatarId = if (!qr.avatarUrl.isNullOrBlank()) null else profile.avatarId
-                                )
-                            )
-                        }
-                    )"""
-          if anchor in t and "RoiProfileQrCard(" not in t:
-              t = t.replace(anchor, inject, 1)
-              p.write_text(t, encoding="utf-8")
-              print("Hooked RoiProfileQrCard successfully.")
-          else:
-              print("Skipped (already hooked or anchor changed).")
+          pat = re.compile(r"(ProfileEditorTabs\([\s\S]*?onTabSelected\s*=\s*\{[^}]*\}[\s\S]*?\n\s*\))")
+          m = pat.search(t)
+          if not m:
+              raise SystemExit("::error::ProfileEditorTabs call not found in ProfileSelectionScreen.kt")
+          inject = m.group(1) + "\n\n                    RoiProfileQrCard(profile = profile, onApply = { qr -> onSaveProfile(profile.copy(name = qr.name ?: profile.name, avatarColorHex = qr.color ?: profile.avatarColorHex, avatarUrl = qr.avatarUrl ?: profile.avatarUrl, avatarId = if (!qr.avatarUrl.isNullOrBlank()) null else profile.avatarId)) })"
+          if "RoiProfileQrCard(" not in t:
+              t = t[:m.start()] + inject + t[m.end():]
+          p.write_text(t, encoding="utf-8")
+          print("Hooked RoiProfileQrCard successfully.")
           PYQR
       - run: |
           M='maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
