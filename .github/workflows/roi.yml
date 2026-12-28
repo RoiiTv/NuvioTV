@@ -605,6 +605,71 @@ jobs:
               cds.write_text(src, encoding="utf-8")
           print("Bundled ALL 14 Roi Purple Collections successfully.")
           PYDISC
+      - name: Pre-install AIOMetadata Addon (Roi Kaoxt v3)
+        run: |
+          python3 - << 'PYAIO'
+          from pathlib import Path
+
+          p = Path("app/src/main/java/com/nuvio/tv/data/local/AddonPreferences.kt")
+          src = p.read_text(encoding="utf-8")
+          aio_url = "https://aiometadatafortheweebs.midnightignite.me/stremio/d783edaf-a277-4fa1-b6c5-ebefef0a2c15"
+
+          imp = "import androidx.datastore.preferences.core.booleanPreferencesKey"
+          if imp not in src:
+              anchor = "import androidx.datastore.preferences.core.edit"
+              assert anchor in src, "edit import not found"
+              src = src.replace(anchor, anchor + "\n" + imp, 1)
+
+          key_line = '    private val roiAioSeededKey = booleanPreferencesKey("roi_aiometadata_seeded_v1")'
+          if "roiAioSeededKey" not in src:
+              anchor = '    private val addonEnabledStatesKey = stringPreferencesKey("installed_addon_enabled_states")'
+              assert anchor in src, "addonEnabledStatesKey not found"
+              src = src.replace(anchor, anchor + "\n" + key_line, 1)
+
+          old_def = '        "https://opensubtitles-v3.strem.io"'
+          new_def = (
+              '        "https://opensubtitles-v3.strem.io",\n'
+              f'        "{aio_url}"'
+          )
+          if aio_url not in src:
+              assert old_def in src, "opensubtitles default not found"
+              src = src.replace(old_def, new_def, 1)
+
+          old_mig = (
+              "        if (prefs[orderedUrlsKey] == null) {\n"
+              "            val legacySet = prefs[legacyUrlsKey] ?: getDefaultAddons()\n"
+              "            ds.edit { preferences ->\n"
+              "                preferences[orderedUrlsKey] = gson.toJson(legacySet.toList())\n"
+              "                preferences.remove(legacyUrlsKey)\n"
+              "            }\n"
+              "        }"
+          )
+          new_mig = (
+              old_mig + "\n"
+              "        if (prefs[roiAioSeededKey] != true) {\n"
+              f'            val aioUrl = "{aio_url}"\n'
+              "            ds.edit { preferences ->\n"
+              "                val current = getCurrentList(preferences).toMutableList()\n"
+              "                if (current.none { canonicalizeUrl(it).equals(aioUrl, ignoreCase = true) }) {\n"
+              "                    current.add(aioUrl)\n"
+              "                    preferences[orderedUrlsKey] = gson.toJson(current)\n"
+              "                }\n"
+              "                val states = getCurrentEnabledStates(preferences).toMutableMap()\n"
+              "                if (states[aioUrl] == null) {\n"
+              "                    states[aioUrl] = true\n"
+              "                    preferences[addonEnabledStatesKey] = gson.toJson(states)\n"
+              "                }\n"
+              "                preferences[roiAioSeededKey] = true\n"
+              "            }\n"
+              "        }"
+          )
+          if "if (prefs[roiAioSeededKey] != true)" not in src:
+              assert old_mig in src, "ensureMigrated block not found"
+              src = src.replace(old_mig, new_mig, 1)
+
+          p.write_text(src, encoding="utf-8")
+          print("Pre-installed AIOMetadata addon successfully.")
+          PYAIO
       - run: |
           M='maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
           find . -name '*.gradle*' -type f -exec sed -i "s#mavenCentral()#$M#g" {} +
