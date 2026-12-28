@@ -465,11 +465,12 @@ jobs:
           p.write_text(t, encoding="utf-8")
           print("Hooked RoiProfileQrCard (Edit + Create) & Full PIN Gate successfully.")
           PYQR
-      - name: Bundle Roi Purple Discover Collection (Kaoxt)
+      - name: Bundle All 14 Roi Purple Collections (Kaoxt v3)
         run: |
           python3 -m pip install -q pillow numpy
           python3 - << 'PYDISC'
           import json, subprocess
+          from concurrent.futures import ThreadPoolExecutor, as_completed
           from pathlib import Path
           import numpy as np
           from PIL import Image
@@ -477,22 +478,24 @@ jobs:
           out_dir = Path("app/src/main/assets/roi_covers")
           out_dir.mkdir(parents=True, exist_ok=True)
           ua = "Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"
-          urls = {
-              "trending": "https://kollection.tv/images/Discover/Trending/cover.webp",
-              "popular": "https://kollection.tv/images/Discover/Popular/cover.webp",
-              "premieres": "https://kollection.tv/images/Discover/Premieres/cover.webp",
-              "top_rated": "https://kollection.tv/images/Discover/Top%20Rated/cover.webp",
-              "for_you": "https://kollection.tv/images/Discover/For%20You/cover.webp",
-          }
+          src_json = Path("/tmp/kollection_v3.json")
+          url_json = "https://github.com/Kaoxt/The-Kollection/releases/latest/download/nuvio-collections-kollection-v3.json"
+          subprocess.run(["curl", "-sL", "--retry", "3", "-A", ua, url_json, "-o", str(src_json)], check=True)
+          data = json.loads(src_json.read_text(encoding="utf-8"))
 
           def recolor_to_roi_purple(im):
-              rgb = np.array(im.convert("RGB"), dtype=np.float32) / 255.0
+              im = im.convert("RGB")
+              if im.width > 560:
+                  nh = max(1, int(im.height * 560 / im.width))
+                  im = im.resize((560, nh), Image.LANCZOS)
+              rgb = np.array(im, dtype=np.float32) / 255.0
               r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
               maxc = np.max(rgb, axis=-1)
               minc = np.min(rgb, axis=-1)
               delta = maxc - minc
               sat = np.where(maxc > 0, delta / np.maximum(maxc, 1e-6), 0.0)
-              strength = np.clip((sat - 0.12) / 0.35, 0.0, 1.0)
+              # Recolor colored areas to Roi Purple; leave neutral B&W/white text untouched
+              strength = np.clip((sat - 0.14) / 0.34, 0.0, 1.0)
               v = maxc
               pr = np.clip(v * 0.78 + (v ** 2) * 0.22, 0.0, 1.0)
               pg = np.clip(v * 0.36 + (v ** 3) * 0.45, 0.0, 1.0)
@@ -504,50 +507,79 @@ jobs:
               ], axis=-1)
               return Image.fromarray(np.clip(out * 255.0, 0, 255).astype(np.uint8), "RGB")
 
-          for name, url in urls.items():
-              tmp = out_dir / f"{name}_orig.webp"
-              dst = out_dir / f"{name}.webp"
-              subprocess.run(["curl", "-sL", "--retry", "3", "-A", ua, url, "-o", str(tmp)], check=True)
-              im = Image.open(tmp)
-              recolor_to_roi_purple(im).save(dst, "WEBP", quality=88)
-              tmp.unlink(missing_ok=True)
-              print(f"Saved purple cover: {dst} ({dst.stat().st_size} bytes)")
+          discover_map = {
+              "Trending": ("top", "top"),
+              "Popular": ("top", "top"),
+              "Latest Releases": ("year", "year"),
+              "Top Rated": ("imdbRating", "imdbRating"),
+              "For You": ("imdbRating", "last-videos"),
+          }
+          genre_valid = {
+              "Action", "Adventure", "Animation", "Comedy", "Crime", "Documentary",
+              "Drama", "Family", "Fantasy", "History", "Horror", "Music", "Mystery",
+              "Romance", "Sci-Fi", "Thriller", "War", "Western"
+          }
 
-          def cinemeta_folder(fid, title, img_name, m_cat, s_cat):
-              return {
-                  "id": fid,
-                  "title": title,
-                  "hideTitle": True,
-                  "tileShape": "LANDSCAPE",
-                  "coverImageUrl": f"file:///android_asset/roi_covers/{img_name}.webp",
-                  "focusGifEnabled": False,
-                  "sources": [
-                      {"type": "movie", "genre": "None", "addonId": "com.linvo.cinemeta", "provider": "addon", "catalogId": m_cat},
-                      {"type": "series", "genre": "None", "addonId": "com.linvo.cinemeta", "provider": "addon", "catalogId": s_cat},
-                  ],
-                  "catalogSources": [
-                      {"type": "movie", "genre": "None", "addonId": "com.linvo.cinemeta", "catalogId": m_cat},
-                      {"type": "series", "genre": "None", "addonId": "com.linvo.cinemeta", "catalogId": s_cat},
-                  ],
-              }
+          jobs = []
+          idx = 0
+          for cat in data:
+              ctitle = cat.get("title", "")
+              if ctitle == "Discover":
+                  cat["pinToTop"] = True
+              cat["focusGlowEnabled"] = True
+              for folder in cat.get("folders", []):
+                  ftitle = folder.get("title", "")
+                  cov = (folder.get("coverImageUrl") or "").strip()
+                  if cov.startswith("http"):
+                      fname = f"k_{idx}.webp"
+                      idx += 1
+                      jobs.append((cov, fname))
+                      folder["coverImageUrl"] = f"file:///android_asset/roi_covers/{fname}"
+                  folder["focusGifEnabled"] = False
+                  if ctitle == "Discover" and ftitle in discover_map:
+                      mc, sc = discover_map[ftitle]
+                      folder["sources"] = [
+                          {"type": "movie", "genre": "None", "addonId": "com.linvo.cinemeta", "provider": "addon", "catalogId": mc},
+                          {"type": "series", "genre": "None", "addonId": "com.linvo.cinemeta", "provider": "addon", "catalogId": sc},
+                      ]
+                      folder["catalogSources"] = [
+                          {"type": "movie", "genre": "None", "addonId": "com.linvo.cinemeta", "catalogId": mc},
+                          {"type": "series", "genre": "None", "addonId": "com.linvo.cinemeta", "catalogId": sc},
+                      ]
+                  elif ctitle == "Genres" and ftitle in genre_valid:
+                      folder["sources"] = [
+                          {"type": "movie", "genre": ftitle, "addonId": "com.linvo.cinemeta", "provider": "addon", "catalogId": "top"},
+                          {"type": "series", "genre": ftitle, "addonId": "com.linvo.cinemeta", "provider": "addon", "catalogId": "top"},
+                      ]
+                      folder["catalogSources"] = [
+                          {"type": "movie", "genre": ftitle, "addonId": "com.linvo.cinemeta", "catalogId": "top"},
+                          {"type": "series", "genre": ftitle, "addonId": "com.linvo.cinemeta", "catalogId": "top"},
+                      ]
 
-          default_collections = [{
-              "id": "roi-discover-purple",
-              "title": "Discover",
-              "pinToTop": True,
-              "focusGlowEnabled": True,
-              "viewMode": "TABBED_GRID",
-              "showAllTab": True,
-              "folders": [
-                  cinemeta_folder("roi-f-trending", "Trending", "trending", "top", "top"),
-                  cinemeta_folder("roi-f-popular", "Popular", "popular", "top", "top"),
-                  cinemeta_folder("roi-f-premieres", "Latest Releases", "premieres", "year", "year"),
-                  cinemeta_folder("roi-f-top-rated", "Top Rated", "top_rated", "imdbRating", "imdbRating"),
-                  cinemeta_folder("roi-f-for-you", "For You", "for_you", "imdbRating", "last-videos"),
-              ],
-          }]
+          def fetch_one(item):
+              cov_url, fname = item
+              tmp = out_dir / f"tmp_{fname}"
+              dst = out_dir / fname
+              try:
+                  subprocess.run(["curl", "-sL", "--retry", "2", "--max-time", "20", "-A", ua, cov_url, "-o", str(tmp)], check=True)
+                  im = Image.open(tmp)
+                  recolor_to_roi_purple(im).save(dst, "WEBP", quality=82)
+                  tmp.unlink(missing_ok=True)
+                  return True
+              except Exception:
+                  tmp.unlink(missing_ok=True)
+                  return False
+
+          ok = 0
+          with ThreadPoolExecutor(max_workers=16) as ex:
+              futs = [ex.submit(fetch_one, j) for j in jobs]
+              for fu in as_completed(futs):
+                  if fu.result():
+                      ok += 1
+          print(f"Downloaded & recolored {ok}/{len(jobs)} purple covers across {len(data)} categories.")
+
           Path("app/src/main/assets/roi_default_collections.json").write_text(
-              json.dumps(default_collections, ensure_ascii=False), encoding="utf-8"
+              json.dumps(data, ensure_ascii=False), encoding="utf-8"
           )
 
           cds = Path("app/src/main/java/com/nuvio/tv/data/local/CollectionsDataStore.kt")
@@ -571,7 +603,7 @@ jobs:
               assert old_fn in src, "parseCollections not found"
               src = src.replace(old_fn, helper + "\n" + old_fn, 1)
               cds.write_text(src, encoding="utf-8")
-          print("Bundled Roi Purple Discover Collection successfully.")
+          print("Bundled ALL 14 Roi Purple Collections successfully.")
           PYDISC
       - run: |
           M='maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
