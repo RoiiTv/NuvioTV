@@ -144,7 +144,7 @@ jobs:
               "        var showRoiIptv by remember { mutableStateOf(false) }",
               "        if (showSidebar && selectedDrawerRoute != Screen.Search.route && !showRoiIptv) {",
               "            com.nuvio.tv.ui.components.RoiTopBar(",
-              "                drawerItems = drawerItems.filter { it.route != Screen.Calendar.route && it.route != Screen.Library.route } + DrawerItem(route = \"roi_iptv\", label = \"القنوات\"),",
+              "                drawerItems = drawerItems.filter { it.route != Screen.Calendar.route && it.route != Screen.Library.route }.let { l -> val i = l.indexOfFirst { it.route == Screen.Settings.route }; val ch = DrawerItem(route = \"roi_iptv\", label = \"القنوات\"); if (i >= 0) l.toMutableList().apply { add(i, ch) } else l + ch },",
               "                selectedDrawerRoute = selectedDrawerRoute,",
               "                drawerItemFocusRequesters = drawerItemFocusRequesters,",
               "                onDrawerItemClick = { targetRoute ->",
@@ -256,6 +256,9 @@ jobs:
           find app/src -path '*/res/values*' -name '*.xml' -exec perl -pi -e 's/Nuvio(?![^<>]*>)/Roi/g' {} +
           keytool -genkeypair -keystore nuviotv.jks -alias roi -keyalg RSA -validity 10000 -storepass roi12345 -keypass roi12345 -dname CN=Roi
           printf '\nNUVIO_RELEASE_STORE_FILE=%s\nNUVIO_RELEASE_KEY_ALIAS=roi\nNUVIO_RELEASE_STORE_PASSWORD=roi12345\nNUVIO_RELEASE_KEY_PASSWORD=roi12345\n' "$PWD/nuviotv.jks" >> local.properties
+          sed -i 's/"#1E88E5"/"#8E52C4"/g' app/src/main/java/com/nuvio/tv/MainActivity.kt app/src/main/java/com/nuvio/tv/core/profile/ProfileManager.kt app/src/main/java/com/nuvio/tv/data/local/ProfileDataStore.kt app/src/main/java/com/nuvio/tv/data/remote/supabase/SupabaseModels.kt app/src/main/java/com/nuvio/tv/ui/screens/account/AccountViewModel.kt app/src/main/java/com/nuvio/tv/ui/screens/profile/ProfileSelectionScreen.kt app/src/main/java/com/nuvio/tv/domain/model/ProfileAvatarColors.kt
+          sed -i -E 's#(<string name="profile_manage_title"[^>]*>)[^<]*#\1الملفات#' app/src/main/res/values-ar/strings.xml
+          sed -i -E 's#(<string name="profile_manage_subtitle"[^>]*>)[^<]*#\1اختر ملفك#' app/src/main/res/values-ar/strings.xml
           chmod +x gradlew
           ./gradlew :app:assembleFullDebug > log.txt 2>&1 || {
             msg=$(grep -E -A6 "What went wrong|^e: |error:" log.txt | head -30)
