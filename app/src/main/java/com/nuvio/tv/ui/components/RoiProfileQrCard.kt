@@ -256,26 +256,26 @@ fun RoiProfileQrCard(
         status = "انتهت صلاحية الرمز، اضغط تجديد الباركود."
     }
 
-    val sh = RoundedCornerShape(12.dp)
+    val sh = RoundedCornerShape(10.dp)
     val pillShape = RoundedCornerShape(999.dp)
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(Color(0xFF1A1628))
-            .border(1.dp, Color(0xFF2D2742), RoundedCornerShape(16.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .border(1.dp, Color(0xFF2D2742), RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(96.dp)
+                    .size(76.dp)
                     .clip(sh)
                     .background(if (bmp != null) Color.White else Color(0xFF231D38))
                     .border(1.dp, Color(0xFFA975DB).copy(alpha = 0.5f), sh),
@@ -284,14 +284,14 @@ fun RoiProfileQrCard(
                 if (bmp != null) {
                     Image(bmp!!.asImageBitmap(), "Profile QR", Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit)
                 } else {
-                    Text(if (err != null) "خطأ" else "...", color = Color(0xFFEDE6F9), fontSize = 12.sp, textAlign = TextAlign.Center)
+                    Text(if (err != null) "خطأ" else "...", color = Color(0xFFEDE6F9), fontSize = 11.sp, textAlign = TextAlign.Center)
                 }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("تعديل من الجوال (QR)", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                code?.let { Text("الرمز: $it", color = Color(0xFFA975DB), fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
-                Text(status, color = Color(0xFFB3ADC2), fontSize = 11.sp)
-                err?.let { Text(it, color = Color(0xFFFF6E6E), fontSize = 11.sp) }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("تعديل من الجوال (QR)", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                code?.let { Text("الرمز: $it", color = Color(0xFFA975DB), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                Text(status, color = Color(0xFFB3ADC2), fontSize = 10.5.sp, maxLines = 1)
+                err?.let { Text(it, color = Color(0xFFFF6E6E), fontSize = 10.5.sp, maxLines = 2) }
                 Surface(
                     onClick = { nonce++ },
                     shape = ClickableSurfaceDefaults.shape(sh),
@@ -307,16 +307,24 @@ fun RoiProfileQrCard(
                     ),
                     scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f)
                 ) {
-                    Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-                        Text("تجديد الباركود", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                    Box(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+                        Text("تجديد الباركود", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text("اللون", color = Color(0xFFEDE6F9), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("اللون", color = Color(0xFFEDE6F9), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            LazyRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 items(RoiPresetColors) { hex ->
                     val isSelected = profile.avatarColorHex.equals(hex, ignoreCase = true)
                     val swColor = parseHexColor(hex)
@@ -326,20 +334,27 @@ fun RoiProfileQrCard(
                         colors = ClickableSurfaceDefaults.colors(containerColor = swColor, focusedContainerColor = swColor),
                         border = ClickableSurfaceDefaults.border(
                             border = Border(BorderStroke(if (isSelected) 2.5.dp else 1.dp, if (isSelected) Color.White else Color.White.copy(alpha = 0.25f)), shape = CircleShape),
-                            focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = CircleShape)
+                            focusedBorder = Border(BorderStroke(2.5.dp, Color.White), shape = CircleShape)
                         ),
                         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.15f)
                     ) {
-                        Box(Modifier.size(32.dp))
+                        Box(Modifier.size(26.dp))
                     }
                 }
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("أفاتار", color = Color(0xFFEDE6F9), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("أفاتار", color = Color(0xFFEDE6F9), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            LazyRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 items(RoiAvatarCategories) { cat ->
                     val active = selectedCategory == cat
                     Surface(
@@ -357,36 +372,43 @@ fun RoiProfileQrCard(
                         ),
                         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f)
                     ) {
-                        Box(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-                            Text(cat, fontSize = 12.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                        Box(Modifier.padding(horizontal = 11.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+                            Text(cat, fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
                         }
                     }
                 }
             }
+        }
 
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(filteredAvatars) { av ->
-                    val isSelected = profile.avatarUrl == av.url
-                    Surface(
-                        onClick = { onApply(RoiProfileQrResult(null, null, av.url, null, false)) },
-                        shape = ClickableSurfaceDefaults.shape(CircleShape),
-                        colors = ClickableSurfaceDefaults.colors(
-                            containerColor = Color(0xFF231D38),
-                            focusedContainerColor = Color(0xFF2B2145)
-                        ),
-                        border = ClickableSurfaceDefaults.border(
-                            border = Border(BorderStroke(if (isSelected) 3.dp else 1.5.dp, if (isSelected) Color.White else Color.White.copy(alpha = 0.18f)), shape = CircleShape),
-                            focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = CircleShape)
-                        ),
-                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.1f)
-                    ) {
-                        AsyncImage(
-                            model = av.url,
-                            contentDescription = av.category,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(66.dp).clip(CircleShape)
-                        )
-                    }
+        LazyRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(66.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            contentPadding = PaddingValues(horizontal = 2.dp)
+        ) {
+            items(filteredAvatars) { av ->
+                val isSelected = profile.avatarUrl == av.url
+                Surface(
+                    onClick = { onApply(RoiProfileQrResult(null, null, av.url, null, false)) },
+                    shape = ClickableSurfaceDefaults.shape(CircleShape),
+                    colors = ClickableSurfaceDefaults.colors(
+                        containerColor = Color(0xFF231D38),
+                        focusedContainerColor = Color(0xFF2B2145)
+                    ),
+                    border = ClickableSurfaceDefaults.border(
+                        border = Border(BorderStroke(if (isSelected) 2.5.dp else 1.5.dp, if (isSelected) Color.White else Color.White.copy(alpha = 0.18f)), shape = CircleShape),
+                        focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = CircleShape)
+                    ),
+                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f)
+                ) {
+                    AsyncImage(
+                        model = av.url,
+                        contentDescription = av.category,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(56.dp).clip(CircleShape)
+                    )
                 }
             }
         }
