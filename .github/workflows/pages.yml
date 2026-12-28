@@ -1,8 +1,8 @@
-name: Deploy Roi IPTV Page
+name: Deploy Roi Pages
 on:
   push:
     branches: [dev]
-    paths: ["iptv.html", ".github/workflows/pages.yml"]
+    paths: ["iptv.html", "profile.html", ".github/workflows/pages.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +20,7 @@ jobs:
           mkdir -p _site
           cp iptv.html _site/iptv.html
           cp iptv.html _site/index.html
+          cp profile.html _site/profile.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
