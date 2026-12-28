@@ -31,6 +31,47 @@ jobs:
           sed -i 's/get() = serverConfiguration\.isCustom && serverConfiguration\.capabilities\.emailPasswordAuth/get() = true/' app/src/main/java/com/nuvio/tv/ui/screens/account/AccountViewModel.kt
           sed -i -e 's/emailPasswordAuth = false,/emailPasswordAuth = true,/' -e 's/tvLogin = true,/tvLogin = false,/' $D/ServerConfigurationStore.kt
           grep -q 'get() = true' app/src/main/java/com/nuvio/tv/ui/screens/account/AccountViewModel.kt || { echo "::error::email login not enabled"; exit 1; }
+          sed -i 's/return context\.getString(resId)/return if (resId == R.string.account_error_unexpected \&\& raw.isNotBlank()) "ERR: " + raw.take(160) else context.getString(resId)/' app/src/main/java/com/nuvio/tv/ui/screens/account/AccountViewModel.kt
+          # Add Create Account button ("ما عندك حساب؟ سوي حساب") in AuthQrSignInScreen.kt
+          python3 - << 'PYAUTH'
+          p = "app/src/main/java/com/nuvio/tv/ui/screens/account/AuthQrSignInScreen.kt"
+          with open(p, "r", encoding="utf-8") as f:
+              s = f.read()
+          pairs = [
+              (
+                  "                onSignIn = viewModel::signIn,\n",
+                  "                onSignIn = viewModel::signIn,\n                onSignUp = viewModel::signUp,\n"
+              ),
+              (
+                  "    onSignIn: (String, String) -> Unit,\n    onRefreshOrSignOut: () -> Unit,",
+                  "    onSignIn: (String, String) -> Unit,\n    onSignUp: (String, String) -> Unit = { _, _ -> },\n    onRefreshOrSignOut: () -> Unit,"
+              ),
+              (
+                  "                    AuthEmailLoginForm(\n                        uiState = uiState,\n                        onSignIn = onSignIn,\n                        initialFocusRequester = initialFocusRequester\n                    )",
+                  "                    AuthEmailLoginForm(\n                        uiState = uiState,\n                        onSignIn = onSignIn,\n                        onSignUp = onSignUp,\n                        initialFocusRequester = initialFocusRequester\n                    )"
+              ),
+              (
+                  "private fun AuthEmailLoginForm(\n    uiState: AccountUiState,\n    onSignIn: (String, String) -> Unit,\n    initialFocusRequester: FocusRequester\n) {\n    var email by rememberSaveable { mutableStateOf(\"\") }\n    var password by rememberSaveable { mutableStateOf(\"\") }\n    val canSignIn = email.isNotBlank() && password.isNotBlank() && !uiState.isLoading\n    val submit = {\n        if (canSignIn) {\n            onSignIn(email.trim(), password)\n        }\n    }",
+                  "private fun AuthEmailLoginForm(\n    uiState: AccountUiState,\n    onSignIn: (String, String) -> Unit,\n    onSignUp: (String, String) -> Unit = { _, _ -> },\n    initialFocusRequester: FocusRequester\n) {\n    var email by rememberSaveable { mutableStateOf(\"\") }\n    var password by rememberSaveable { mutableStateOf(\"\") }\n    var isSignUpMode by rememberSaveable { mutableStateOf(false) }\n    val canSignIn = email.isNotBlank() && password.isNotBlank() && !uiState.isLoading\n    val submit = {\n        if (canSignIn) {\n            if (isSignUpMode) onSignUp(email.trim(), password) else onSignIn(email.trim(), password)\n        }\n    }"
+              ),
+              (
+                  "                        stringResource(R.string.auth_email_sign_in)\n                    },",
+                  "                        if (isSignUpMode) \"إنشاء حساب\" else stringResource(R.string.auth_email_sign_in)\n                    },"
+              ),
+              (
+                  "        AuthTermsAcknowledgement()",
+                  "        Button(\n            onClick = { isSignUpMode = !isSignUpMode },\n            enabled = !uiState.isLoading,\n            modifier = Modifier.fillMaxWidth(),\n            colors = ButtonDefaults.colors(\n                containerColor = AuthSecondaryButtonBackground,\n                focusedContainerColor = Color(0xFF724BA6),\n                contentColor = AuthTextPrimary,\n                focusedContentColor = Color.White\n            ),\n            shape = ButtonDefaults.shape(RoundedCornerShape(16.dp))\n        ) {\n            Box(\n                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),\n                contentAlignment = Alignment.Center\n            ) {\n                Text(\n                    text = if (isSignUpMode) \"عندك حساب؟ سجل دخول\" else \"ما عندك حساب؟ سوي حساب\",\n                    fontWeight = FontWeight.Medium,\n                    textAlign = TextAlign.Center\n                )\n            }\n        }\n        AuthTermsAcknowledgement()"
+              ),
+          ]
+          for i, (old, new) in enumerate(pairs):
+              c = s.count(old)
+              if c != 1:
+                  raise SystemExit(f"PYAUTH pair {i} count={c}")
+              s = s.replace(old, new, 1)
+          with open(p, "w", encoding="utf-8") as f:
+              f.write(s)
+          print("Patched AuthQrSignInScreen.kt with SignUp button successfully.")
+          PYAUTH
           # Force RoiTopBar ON even if old preferences were saved on the TV
           sed -i 's/val modernSidebarEnabled = mainUiPrefs\.modernSidebarEnabled/val modernSidebarEnabled = true/' app/src/main/java/com/nuvio/tv/MainActivity.kt
           sed -i 's/prefs\[modernSidebarEnabledKey\] ?: prefs\[legacyModernSidebarEnabledKey\] ?: false/true/' $D/LayoutPreferenceDataStore.kt
