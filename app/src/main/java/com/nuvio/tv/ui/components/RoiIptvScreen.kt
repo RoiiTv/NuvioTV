@@ -110,10 +110,21 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
         scope.launch {
             val res = withContext(Dispatchers.IO) {
                 runCatching {
-                    val raw = fetchText(u)
-                    val list = parseM3u(raw)
+                    val xt = parseXtreamParams(u)
+                    val (list, cacheRaw) = if (xt != null) {
+                        val apiList = runCatching { fetchXtreamApi(xt.first, xt.second, xt.third) }.getOrNull()
+                        if (!apiList.isNullOrEmpty()) {
+                            apiList to toM3uCache(apiList)
+                        } else {
+                            val raw = fetchText(u)
+                            parseM3u(raw) to raw
+                        }
+                    } else {
+                        val raw = fetchText(u)
+                        parseM3u(raw) to raw
+                    }
                     if (list.isEmpty()) error("القائمة فارغة أو الرابط غير صالح.")
-                    prefs.edit().putString(K_URL, u).putString(K_CACHE, raw.take(400_000)).apply()
+                    prefs.edit().putString(K_URL, u).putString(K_CACHE, cacheRaw.take(400_000)).apply()
                     list
                 }
             }
@@ -433,4 +444,58 @@ private fun parseM3u(raw: String): List<RoiIptvChannel> {
         }
     }
     return out
+}
+
+private fun parseXtreamParams(url: String): Triple<String, String, String>? {
+    if (!url.contains("/get.php?", ignoreCase = true)) return null
+    return runCatching {
+        val u = URL(url)
+        val port = if (u.port > 0) ":${u.port}" else ""
+        val host = "${u.protocol}://${u.host}$port"
+        val q = u.query.orEmpty().split("&").mapNotNull { part ->
+            val eq = part.indexOf('=')
+            if (eq > 0) part.substring(0, eq) to URLDecoder.decode(part.substring(eq + 1), "UTF-8") else null
+        }.toMap()
+        val user = q["username"].orEmpty().trim()
+        val pass = q["password"].orEmpty()
+        if (user.isBlank() || pass.isBlank()) null else Triple(host, user, pass)
+    }.getOrNull()
+}
+
+private fun fetchXtreamApi(host: String, user: String, pass: String): List<RoiIptvChannel> {
+    val eu = URLEncoder.encode(user, "UTF-8")
+    val ep = URLEncoder.encode(pass, "UTF-8")
+    val catsMap = mutableMapOf<String, String>()
+    runCatching {
+        val cText = fetchText("$host/player_api.php?username=$eu&password=$ep&action=get_live_categories")
+        val cArr = JSONArray(cText)
+        for (i in 0 until cArr.length()) {
+            val o = cArr.optJSONObject(i) ?: continue
+            val id = o.optString("category_id").trim()
+            val nm = o.optString("category_name").trim()
+            if (id.isNotBlank() && nm.isNotBlank()) catsMap[id] = nm
+        }
+    }
+    val sText = fetchText("$host/player_api.php?username=$eu&password=$ep&action=get_live_streams")
+    val sArr = JSONArray(sText)
+    val out = mutableListOf<RoiIptvChannel>()
+    for (i in 0 until sArr.length()) {
+        val o = sArr.optJSONObject(i) ?: continue
+        val sid = o.optString("stream_id").trim()
+        if (sid.isBlank()) continue
+        val nm = o.optString("name").trim().ifBlank { "قناة ${out.size + 1}" }
+        val logo = o.optString("stream_icon").trim().takeIf { it.startsWith("http") }
+        val grp = catsMap[o.optString("category_id").trim()] ?: "عام"
+        out.add(RoiIptvChannel(nm, "$host/live/$eu/$ep/$sid.m3u8", logo, grp))
+    }
+    return out
+}
+
+private fun toM3uCache(list: List<RoiIptvChannel>): String = buildString {
+    append("#EXTM3U\n")
+    for (ch in list) {
+        val lg = ch.logo?.replace("\"", "").orEmpty()
+        val gp = ch.group.replace("\"", "")
+        append("#EXTINF:-1 tvg-logo=\"$lg\" group-title=\"$gp\",${ch.name}\n${ch.url}\n")
+    }
 }
