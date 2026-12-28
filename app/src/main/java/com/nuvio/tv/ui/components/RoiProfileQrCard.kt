@@ -67,6 +67,23 @@ interface RoiPinEntryPoint {
 
 object RoiLocalPins {
     private const val PREFS = "roi_profile_pins"
+    private val lastUnlockedPins = mutableMapOf<Int, String>()
+
+    fun rememberUnlockedPin(profileId: Int, pin: String) {
+        val clean = pin.trim()
+        if (clean.length >= 4) lastUnlockedPins[profileId] = clean
+    }
+
+    fun getLastUnlockedPin(profileId: Int): String? = lastUnlockedPins[profileId]
+
+    fun forgetUnlockedPin(profileId: Int) {
+        lastUnlockedPins.remove(profileId)
+    }
+
+    fun isForceCleared(context: Context, profileId: Int): Boolean {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean("cleared_$profileId", false)
+    }
 
     private fun hash(pin: String): String {
         val bytes = MessageDigest.getInstance("SHA-256").digest(pin.trim().toByteArray(Charsets.UTF_8))
@@ -79,13 +96,16 @@ object RoiLocalPins {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putString("pin_$profileId", hash(clean))
+            .putBoolean("cleared_$profileId", false)
             .apply()
+        rememberUnlockedPin(profileId, clean)
     }
 
     fun clearPin(context: Context, profileId: Int) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .remove("pin_$profileId")
+            .putBoolean("cleared_$profileId", true)
             .apply()
     }
 
@@ -279,15 +299,18 @@ fun RoiProfileQrCard(
             if (polled != null) {
                 var pinNote = ""
                 if (polled.clearPin) {
+                    val curPin = RoiLocalPins.getLastUnlockedPin(profile.id)
                     RoiLocalPins.clearPin(context, profile.id)
                     pinEntry?.profileLockStateDataStore()?.setPinEnabled(profile.id, false)
-                    runCatching { pinEntry?.profileSyncService()?.clearProfilePin(profile.id) }
+                    runCatching { pinEntry?.profileSyncService()?.clearProfilePin(profile.id, curPin) }
+                    RoiLocalPins.forgetUnlockedPin(profile.id)
                     pinNote = " — تم إزالة الرمز السري."
                 } else if (!polled.pin.isNullOrBlank()) {
+                    val curPin = RoiLocalPins.getLastUnlockedPin(profile.id)
                     RoiLocalPins.setPin(context, profile.id, polled.pin)
                     pinEntry?.profileLockStateDataStore()?.setPinEnabled(profile.id, true)
                     if (pinEntry != null) {
-                        runCatching { pinEntry.profileSyncService().setProfilePin(profile.id, polled.pin) }
+                        runCatching { pinEntry.profileSyncService().setProfilePin(profile.id, polled.pin, curPin) }
                     }
                     pinNote = " — تم تفعيل الرمز السري."
                 }
