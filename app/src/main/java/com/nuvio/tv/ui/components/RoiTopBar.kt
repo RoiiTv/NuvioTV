@@ -1,12 +1,7 @@
 package com.nuvio.tv.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -17,17 +12,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.key.Key
@@ -45,7 +33,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Border
+import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.nuvio.tv.DrawerItem
 
@@ -67,7 +58,6 @@ fun RoiTopBar(
     onSwitchProfile: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Fully transparent top bar — no full-width dark strip or cloud behind the row
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -104,38 +94,34 @@ fun RoiTopBar(
         }
 
         if (showProfileSelector && activeProfileName.isNotEmpty()) {
-            var isProfileFocused by remember { mutableStateOf(false) }
-            val borderColor by animateColorAsState(
-                targetValue = if (isProfileFocused) RoiFocusRing else Color.Transparent,
-                animationSpec = tween(150),
-                label = "roiProfileBorder"
-            )
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .border(
-                        border = BorderStroke(2.dp, borderColor),
-                        shape = RoundedCornerShape(10.dp)
-                    )
-                    .background(
-                        if (isProfileFocused) RoiViolet.copy(alpha = 0.28f) else Color.Transparent
-                    )
-                    .onFocusChanged { isProfileFocused = it.hasFocus }
-                    .clickable(onClick = onSwitchProfile)
-                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                    .semantics {
-                        role = Role.Button
-                        contentDescription = activeProfileName
-                    },
-                contentAlignment = Alignment.Center
+            Surface(
+                onClick = onSwitchProfile,
+                shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
+                colors = ClickableSurfaceDefaults.colors(
+                    containerColor = Color.Transparent,
+                    focusedContainerColor = RoiViolet.copy(alpha = 0.35f)
+                ),
+                border = ClickableSurfaceDefaults.border(
+                    focusedBorder = Border(BorderStroke(2.dp, RoiFocusRing), shape = RoundedCornerShape(12.dp))
+                ),
+                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
+                modifier = Modifier.semantics {
+                    role = Role.Button
+                    contentDescription = activeProfileName
+                }
             ) {
-                ProfileAvatarCircle(
-                    name = activeProfileName,
-                    colorHex = activeProfileColorHex,
-                    size = 34.dp,
-                    avatarImageUrl = activeProfileAvatarImageUrl,
-                    imageCrossfade = false
-                )
+                Box(
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    ProfileAvatarCircle(
+                        name = activeProfileName,
+                        colorHex = activeProfileColorHex,
+                        size = 34.dp,
+                        avatarImageUrl = activeProfileAvatarImageUrl,
+                        imageCrossfade = false
+                    )
+                }
             }
         } else {
             Spacer(modifier = Modifier.width(40.dp))
@@ -151,70 +137,44 @@ private fun RoiTopBarTab(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    var isFocused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
-
-    val glowAlpha by animateFloatAsState(
-        targetValue = when {
-            isFocused -> 0.42f
-            isSelected -> 0.26f
-            else -> 0f
+    Surface(
+        onClick = onClick,
+        modifier = modifier.semantics {
+            role = Role.Tab
+            selected = isSelected
+            contentDescription = label
         },
-        animationSpec = tween(160),
-        label = "roiTabGlowAlpha"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (isFocused) RoiFocusRing.copy(alpha = 0.75f) else Color.Transparent,
-        animationSpec = tween(150),
-        label = "roiTabBorder"
-    )
-    val textColor by animateColorAsState(
-        targetValue = when {
-            isFocused || isSelected -> Color.White
-            else -> Color.White.copy(alpha = 0.78f)
-        },
-        animationSpec = tween(140),
-        label = "roiTabText"
-    )
-
-    val cloudBrush = remember(glowAlpha) {
-        Brush.radialGradient(
-            colors = listOf(
-                RoiFocusRing.copy(alpha = glowAlpha),
-                RoiViolet.copy(alpha = glowAlpha * 0.55f),
-                Color.Transparent
-            )
-        )
-    }
-
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(brush = cloudBrush, shape = shape)
-            .border(BorderStroke(1.dp, borderColor), shape)
-            .onFocusChanged { isFocused = it.hasFocus }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 9.dp)
-            .semantics {
-                role = Role.Tab
-                selected = isSelected
-                contentDescription = label
-            },
-        contentAlignment = Alignment.Center
+        shape = ClickableSurfaceDefaults.shape(shape),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (isSelected) RoiViolet.copy(alpha = 0.30f) else Color.Transparent,
+            focusedContainerColor = RoiViolet.copy(alpha = 0.58f),
+            contentColor = if (isSelected) Color.White else Color.White.copy(alpha = 0.80f),
+            focusedContentColor = Color.White
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = if (isSelected) Border(BorderStroke(1.dp, RoiFocusRing.copy(alpha = 0.45f)), shape = shape) else Border.None,
+            focusedBorder = Border(BorderStroke(1.5.dp, RoiFocusRing), shape = shape)
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f)
     ) {
-        Text(
-            text = label,
-            color = textColor,
-            style = TextStyle(
-                fontSize = 15.sp,
-                fontWeight = if (isSelected || isFocused) FontWeight.Bold else FontWeight.Medium,
-                shadow = Shadow(
-                    color = Color.Black.copy(alpha = 0.65f),
-                    blurRadius = 8f
-                )
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Box(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                style = TextStyle(
+                    fontSize = 15.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    shadow = Shadow(
+                        color = Color.Black.copy(alpha = 0.65f),
+                        blurRadius = 8f
+                    )
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
