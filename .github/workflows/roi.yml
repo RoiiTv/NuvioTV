@@ -207,7 +207,9 @@ jobs:
           sed -i 's/val visibleCategories = remember(/val roiCategories = remember(/' $U/SettingsScreen.kt
           sed -i 's/^\( *\)val visibleSections = visibleCategories\.map/\1val visibleCategories = roiCategories.filter { it.name !in setOf("INTEGRATION", "CONNECTED_SERVICES", "TRACKING", "TRAKT", "ADVANCED") }\n&/' $U/SettingsScreen.kt
           grep -q 'roiCategories.filter' $U/SettingsScreen.kt || { echo "::error::settings not changed"; exit 1; }
-          sed -i 's/padding(start = rowHorizontalPadding, end = NuvioTheme\.spacing\.xxxl, bottom =/padding(start = rowHorizontalPadding, top = 104.dp, end = NuvioTheme.spacing.xxxl, bottom =/' app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeContent.kt
+          # No top padding here so HeroTitleBlock is never vertically clipped (shows IMDb/ratings/story)
+          sed -i 's/bottom = NuvioTheme\.spacing\.none + rowsViewportHeight + NuvioTheme\.spacing\.lg/bottom = NuvioTheme.spacing.none + rowsViewportHeight + NuvioTheme.spacing.sm/' app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeContent.kt
+          sed -i 's/val descriptionMaxLines = 4/val descriptionMaxLines = 3/' app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeHero.kt
           echo "TMDB_API_KEY=$TKEY" >> local.properties
           python3 - << 'PYSB'
           import os, re
