@@ -247,11 +247,11 @@ jobs:
               assert old_pin_state in t, "pinOverlayState not found"
               t = t.replace(old_pin_state, old_pin_state + "\n    var pendingEditAfterUnlock by remember { mutableStateOf(false) }", 1)
           old_pass = "                    profilePinEnabled = profilePinEnabled,"
-          new_pass = "                    profilePinEnabled = profilePinEnabled + profiles.filter { RoiLocalPins.hasPin(context, it.id) }.associate { it.id to true },"
+          new_pass = "                    profilePinEnabled = profilePinEnabled.filterKeys { !RoiLocalPins.isForceCleared(context, it) } + profiles.filter { RoiLocalPins.hasPin(context, it.id) }.associate { it.id to true },"
           if old_pass in t:
               t = t.replace(old_pass, new_pass, 1)
           old_check = "profilePinEnabled[profile.id] == true"
-          new_check = "(profilePinEnabled[profile.id] == true || RoiLocalPins.hasPin(context, profile.id))"
+          new_check = "((profilePinEnabled[profile.id] == true && !RoiLocalPins.isForceCleared(context, profile.id)) || RoiLocalPins.hasPin(context, profile.id))"
           if old_check in t:
               t = t.replace(old_check, new_check)
           # Gate Edit button behind PIN if profile is locked
@@ -264,7 +264,7 @@ jobs:
           new_edit_btn = (
               "                    onClick = {\n"
               "                        longPressedProfile = null\n"
-              "                        if (profilePinEnabled[profile.id] == true || RoiLocalPins.hasPin(context, profile.id)) {\n"
+              "                        if ((profilePinEnabled[profile.id] == true && !RoiLocalPins.isForceCleared(context, profile.id)) || RoiLocalPins.hasPin(context, profile.id)) {\n"
               "                            pendingEditAfterUnlock = true\n"
               "                            pinOverlayError = null\n"
               "                            pinOverlayState = ProfilePinOverlayState.Unlock(profile)\n"
@@ -300,6 +300,7 @@ jobs:
           new_unlock = (
               "                            is ProfilePinOverlayState.Unlock -> {\n"
               "                                val goAfter = {\n"
+              "                                    RoiLocalPins.rememberUnlockedPin(activePinOverlay.profile.id, pin)\n"
               "                                    pinOverlayError = null\n"
               "                                    pinOverlayState = null\n"
               "                                    if (pendingEditAfterUnlock) {\n"
@@ -614,61 +615,46 @@ jobs:
           src = p.read_text(encoding="utf-8")
           aio_url = "https://aiometadatafortheweebs.midnightignite.me/stremio/d783edaf-a277-4fa1-b6c5-ebefef0a2c15"
 
-          imp = "import androidx.datastore.preferences.core.booleanPreferencesKey"
-          if imp not in src:
-              anchor = "import androidx.datastore.preferences.core.edit"
-              assert anchor in src, "edit import not found"
-              src = src.replace(anchor, anchor + "\n" + imp, 1)
+          # 1. Always include AIOMetadata in the live installedAddonUrls Flow (works on existing installs without clearing data)
+          old_flow = (
+              "        factory.get(pid, FEATURE).data.map { preferences ->\n"
+              "            val json = preferences[orderedUrlsKey]\n"
+              "            if (json != null) {\n"
+              "                parseUrlList(json)\n"
+              "            } else {\n"
+              "                val legacySet = preferences[legacyUrlsKey] ?: getDefaultAddons()\n"
+              "                legacySet.toList()\n"
+              "            }\n"
+              "        }"
+          )
+          new_flow = (
+              "        factory.get(pid, FEATURE).data.map { preferences ->\n"
+              "            val json = preferences[orderedUrlsKey]\n"
+              "            val base = if (json != null) {\n"
+              "                parseUrlList(json)\n"
+              "            } else {\n"
+              "                val legacySet = preferences[legacyUrlsKey] ?: getDefaultAddons()\n"
+              "                legacySet.toList()\n"
+              "            }\n"
+              f'            val aioUrl = "{aio_url}"\n'
+              "            if (base.any { canonicalizeUrl(it).equals(aioUrl, ignoreCase = true) }) base else base + aioUrl\n"
+              "        }"
+          )
+          if aio_url not in src:
+              assert old_flow in src, "installedAddonUrls map block not found"
+              src = src.replace(old_flow, new_flow, 1)
 
-          key_line = '    private val roiAioSeededKey = booleanPreferencesKey("roi_aiometadata_seeded_v1")'
-          if "roiAioSeededKey" not in src:
-              anchor = '    private val addonEnabledStatesKey = stringPreferencesKey("installed_addon_enabled_states")'
-              assert anchor in src, "addonEnabledStatesKey not found"
-              src = src.replace(anchor, anchor + "\n" + key_line, 1)
-
+          # 2. Also include in getDefaultAddons() for fresh installs
           old_def = '        "https://opensubtitles-v3.strem.io"'
           new_def = (
               '        "https://opensubtitles-v3.strem.io",\n'
               f'        "{aio_url}"'
           )
-          if aio_url not in src:
-              assert old_def in src, "opensubtitles default not found"
+          if old_def in src and new_def not in src:
               src = src.replace(old_def, new_def, 1)
 
-          old_mig = (
-              "        if (prefs[orderedUrlsKey] == null) {\n"
-              "            val legacySet = prefs[legacyUrlsKey] ?: getDefaultAddons()\n"
-              "            ds.edit { preferences ->\n"
-              "                preferences[orderedUrlsKey] = gson.toJson(legacySet.toList())\n"
-              "                preferences.remove(legacyUrlsKey)\n"
-              "            }\n"
-              "        }"
-          )
-          new_mig = (
-              old_mig + "\n"
-              "        if (prefs[roiAioSeededKey] != true) {\n"
-              f'            val aioUrl = "{aio_url}"\n'
-              "            ds.edit { preferences ->\n"
-              "                val current = getCurrentList(preferences).toMutableList()\n"
-              "                if (current.none { canonicalizeUrl(it).equals(aioUrl, ignoreCase = true) }) {\n"
-              "                    current.add(aioUrl)\n"
-              "                    preferences[orderedUrlsKey] = gson.toJson(current)\n"
-              "                }\n"
-              "                val states = getCurrentEnabledStates(preferences).toMutableMap()\n"
-              "                if (states[aioUrl] == null) {\n"
-              "                    states[aioUrl] = true\n"
-              "                    preferences[addonEnabledStatesKey] = gson.toJson(states)\n"
-              "                }\n"
-              "                preferences[roiAioSeededKey] = true\n"
-              "            }\n"
-              "        }"
-          )
-          if "if (prefs[roiAioSeededKey] != true)" not in src:
-              assert old_mig in src, "ensureMigrated block not found"
-              src = src.replace(old_mig, new_mig, 1)
-
           p.write_text(src, encoding="utf-8")
-          print("Pre-installed AIOMetadata addon successfully.")
+          print("Force-installed AIOMetadata addon in live Flow + defaults successfully.")
           PYAIO
       - run: |
           M='maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
