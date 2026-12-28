@@ -142,7 +142,7 @@ jobs:
           lines = [
               "        if (showSidebar && selectedDrawerRoute != Screen.Search.route) {",
               "            com.nuvio.tv.ui.components.RoiTopBar(",
-              "                drawerItems = drawerItems,",
+              "                drawerItems = drawerItems.filter { it.route != Screen.Calendar.route && it.route != Screen.Library.route },",
               "                selectedDrawerRoute = selectedDrawerRoute,",
               "                drawerItemFocusRequesters = drawerItemFocusRequesters,",
               "                onDrawerItemClick = { targetRoute ->",
@@ -174,11 +174,7 @@ jobs:
               "",
           ]
           src = src[:s] + "\n".join(lines) + src[e:]
-          nav_old = "                NuvioNavHost(\n                    navController = navController,\n                    startDestination = startDestination,\n                    hideBuiltInHeaders = hideBuiltInHeaders\n                )"
-          nav_new = "                val roiTopPad = if (showSidebar && selectedDrawerRoute != Screen.Search.route) 64.dp else 0.dp\n                Box(modifier = Modifier.fillMaxSize().padding(top = roiTopPad)) {\n                    NuvioNavHost(\n                        navController = navController,\n                        startDestination = startDestination,\n                        hideBuiltInHeaders = hideBuiltInHeaders\n                    )\n                }"
-          if src.count(nav_old) != 1:
-              raise SystemExit(f"NuvioNavHost anchor count: {src.count(nav_old)}")
-          src = src.replace(nav_old, nav_new, 1)
+          # Full-bleed edge-to-edge: no 64.dp black bar behind transparent RoiTopBar
           with open(path, "w", encoding="utf-8") as f:
               f.write(src)
           print("Patched MainActivity.kt with RoiTopBar successfully.")
