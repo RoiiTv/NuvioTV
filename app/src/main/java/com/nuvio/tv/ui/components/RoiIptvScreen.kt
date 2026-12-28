@@ -279,7 +279,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                     PillBtn(if (showSetup && channels.isNotEmpty()) "إلغاء" else "تغيير القائمة (QR)", showSetup) {
                         showSetup = !(showSetup && channels.isNotEmpty())
                     }
-                    PillBtn("رجوع", false, onClose)
+                    PillBtn("رجوع", false, onClick = onClose)
                 }
             }
 
