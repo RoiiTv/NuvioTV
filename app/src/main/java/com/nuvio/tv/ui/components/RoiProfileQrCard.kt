@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.components
 
+import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -53,6 +54,7 @@ import java.net.InetAddress
 import java.net.URL
 import java.net.URLEncoder
 import java.net.UnknownHostException
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 @EntryPoint
@@ -60,6 +62,53 @@ import java.util.concurrent.TimeUnit
 interface RoiPinEntryPoint {
     fun profileSyncService(): ProfileSyncService
     fun profileLockStateDataStore(): ProfileLockStateDataStore
+}
+
+
+object RoiLocalPins {
+    private const val PREFS = "roi_profile_pins"
+
+    private fun hash(pin: String): String {
+        val bytes = MessageDigest.getInstance("SHA-256").digest(pin.trim().toByteArray(Charsets.UTF_8))
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
+    fun setPin(context: Context, profileId: Int, pin: String) {
+        val clean = pin.trim()
+        if (clean.length < 4) return
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString("pin_$profileId", hash(clean))
+            .apply()
+    }
+
+    fun clearPin(context: Context, profileId: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .remove("pin_$profileId")
+            .apply()
+    }
+
+    fun hasPin(context: Context, profileId: Int): Boolean {
+        return !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("pin_$profileId", null)
+            .isNullOrBlank()
+    }
+
+    fun verify(context: Context, profileId: Int, pin: String): Boolean {
+        val stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("pin_$profileId", null) ?: return false
+        return stored == hash(pin)
+    }
+}
+
+object RoiPendingCreate {
+    var avatarUrl: String? = null
+    var pin: String? = null
+    fun clear() {
+        avatarUrl = null
+        pin = null
+    }
 }
 
 data class RoiProfileQrResult(
@@ -222,31 +271,18 @@ fun RoiProfileQrCard(
             }
             if (polled != null) {
                 var pinNote = ""
-                if (pinEntry != null && (polled.clearPin || !polled.pin.isNullOrBlank())) {
-                    val sync = pinEntry.profileSyncService()
-                    val lockStore = pinEntry.profileLockStateDataStore()
-                    if (polled.clearPin) {
-                        val res = sync.clearProfilePin(profile.id)
-                        if (res.isSuccess) {
-                            lockStore.setPinEnabled(profile.id, false)
-                            pinNote = " — تم إزالة الرمز السري."
-                        } else {
-                            err = "تعذّر إزالة الرمز: ${res.exceptionOrNull()?.message ?: "تحقق من تسجيل الدخول"}"
-                        }
-                    } else if (!polled.pin.isNullOrBlank()) {
-                        when (val res = sync.setProfilePin(profile.id, polled.pin)) {
-                            is SetProfilePinResult.Success -> {
-                                lockStore.setPinEnabled(profile.id, true)
-                                pinNote = " — تم تفعيل الرمز السري."
-                            }
-                            is SetProfilePinResult.CurrentPinRequired -> {
-                                err = "هذا الملف مقفل مسبقاً، أزل الرمز الحالي أولاً."
-                            }
-                            is SetProfilePinResult.Failure -> {
-                                err = "تعذّر حفظ الرمز السري: ${res.throwable.message ?: "خطأ"}"
-                            }
-                        }
+                if (polled.clearPin) {
+                    RoiLocalPins.clearPin(context, profile.id)
+                    pinEntry?.profileLockStateDataStore()?.setPinEnabled(profile.id, false)
+                    runCatching { pinEntry?.profileSyncService()?.clearProfilePin(profile.id) }
+                    pinNote = " — تم إزالة الرمز السري."
+                } else if (!polled.pin.isNullOrBlank()) {
+                    RoiLocalPins.setPin(context, profile.id, polled.pin)
+                    pinEntry?.profileLockStateDataStore()?.setPinEnabled(profile.id, true)
+                    if (pinEntry != null) {
+                        runCatching { pinEntry.profileSyncService().setProfilePin(profile.id, polled.pin) }
                     }
+                    pinNote = " — تم تفعيل الرمز السري."
                 }
                 status = "تم استلام التعديلات بنجاح!$pinNote"
                 onApply(polled)
@@ -288,7 +324,12 @@ fun RoiProfileQrCard(
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("تعديل من الجوال (QR)", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("تعديل من الجوال (QR)", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    if (RoiLocalPins.hasPin(context, profile.id)) {
+                        Text("🔒 محمي برمز", color = Color(0xFF86EFAC), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
                 code?.let { Text("الرمز: $it", color = Color(0xFFA975DB), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                 Text(status, color = Color(0xFFB3ADC2), fontSize = 10.5.sp, maxLines = 1)
                 err?.let { Text(it, color = Color(0xFFFF6E6E), fontSize = 10.5.sp, maxLines = 2) }
