@@ -32,7 +32,7 @@ jobs:
           sed -i -e 's/emailPasswordAuth = false,/emailPasswordAuth = true,/' -e 's/tvLogin = true,/tvLogin = false,/' $D/ServerConfigurationStore.kt
           grep -q 'get() = true' app/src/main/java/com/nuvio/tv/ui/screens/account/AccountViewModel.kt || { echo "::error::email login not enabled"; exit 1; }
           sed -i 's/return context\.getString(resId)/return if (resId == R.string.account_error_unexpected \&\& raw.isNotBlank()) "ERR: " + raw.take(160) else context.getString(resId)/' app/src/main/java/com/nuvio/tv/ui/screens/account/AccountViewModel.kt
-          # Add Create Account button ("ما عندك حساب؟ سوي حساب") in AuthQrSignInScreen.kt
+          # Username + Password login & Sign Up with uppercase + symbol validation
           python3 - << 'PYAUTH'
           p = "app/src/main/java/com/nuvio/tv/ui/screens/account/AuthQrSignInScreen.kt"
           with open(p, "r", encoding="utf-8") as f:
@@ -52,7 +52,11 @@ jobs:
               ),
               (
                   "private fun AuthEmailLoginForm(\n    uiState: AccountUiState,\n    onSignIn: (String, String) -> Unit,\n    initialFocusRequester: FocusRequester\n) {\n    var email by rememberSaveable { mutableStateOf(\"\") }\n    var password by rememberSaveable { mutableStateOf(\"\") }\n    val canSignIn = email.isNotBlank() && password.isNotBlank() && !uiState.isLoading\n    val submit = {\n        if (canSignIn) {\n            onSignIn(email.trim(), password)\n        }\n    }",
-                  "private fun AuthEmailLoginForm(\n    uiState: AccountUiState,\n    onSignIn: (String, String) -> Unit,\n    onSignUp: (String, String) -> Unit = { _, _ -> },\n    initialFocusRequester: FocusRequester\n) {\n    var email by rememberSaveable { mutableStateOf(\"\") }\n    var password by rememberSaveable { mutableStateOf(\"\") }\n    var isSignUpMode by rememberSaveable { mutableStateOf(false) }\n    val canSignIn = email.isNotBlank() && password.isNotBlank() && !uiState.isLoading\n    val submit = {\n        if (canSignIn) {\n            if (isSignUpMode) onSignUp(email.trim(), password) else onSignIn(email.trim(), password)\n        }\n    }"
+                  "private fun AuthEmailLoginForm(\n    uiState: AccountUiState,\n    onSignIn: (String, String) -> Unit,\n    onSignUp: (String, String) -> Unit = { _, _ -> },\n    initialFocusRequester: FocusRequester\n) {\n    var email by rememberSaveable { mutableStateOf(\"\") }\n    var password by rememberSaveable { mutableStateOf(\"\") }\n    var isSignUpMode by rememberSaveable { mutableStateOf(false) }\n    var localError by remember { mutableStateOf<String?>(null) }\n    val canSignIn = email.isNotBlank() && password.isNotBlank() && !uiState.isLoading\n    val submit = {\n        if (canSignIn) {\n            val rawUser = email.trim().lowercase()\n            val normalizedEmail = if (rawUser.contains(\"@\")) rawUser else \"$rawUser@roi.local\"\n            if (isSignUpMode) {\n                val hasUpper = password.any { it.isUpperCase() }\n                val hasSymbol = password.any { !it.isLetterOrDigit() }\n                when {\n                    rawUser.length < 3 || rawUser.contains(\" \") -> localError = \"اسم المستخدم لازم 3 أحرف على الأقل بدون مسافات.\"\n                    password.length < 6 -> localError = \"كلمة المرور لازم 6 خانات على الأقل.\"\n                    !hasUpper -> localError = \"كلمة المرور لازم تحتوي حرف كبير (A-Z) على الأقل.\"\n                    !hasSymbol -> localError = \"كلمة المرور لازم تحتوي رمز (!@#$%) على الأقل.\"\n                    else -> {\n                        localError = null\n                        onSignUp(normalizedEmail, password)\n                    }\n                }\n            } else {\n                localError = null\n                onSignIn(normalizedEmail, password)\n            }\n        }\n    }"
+              ),
+              (
+                  "            placeholder = stringResource(R.string.auth_email_placeholder),\n            keyboardType = KeyboardType.Email,",
+                  "            placeholder = \"اسم المستخدم\",\n            keyboardType = KeyboardType.Text,"
               ),
               (
                   "                        stringResource(R.string.auth_email_sign_in)\n                    },",
@@ -60,7 +64,11 @@ jobs:
               ),
               (
                   "        AuthTermsAcknowledgement()",
-                  "        Button(\n            onClick = { isSignUpMode = !isSignUpMode },\n            enabled = !uiState.isLoading,\n            modifier = Modifier.fillMaxWidth(),\n            colors = ButtonDefaults.colors(\n                containerColor = AuthSecondaryButtonBackground,\n                focusedContainerColor = Color(0xFF724BA6),\n                contentColor = AuthTextPrimary,\n                focusedContentColor = Color.White\n            ),\n            shape = ButtonDefaults.shape(RoundedCornerShape(16.dp))\n        ) {\n            Box(\n                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),\n                contentAlignment = Alignment.Center\n            ) {\n                Text(\n                    text = if (isSignUpMode) \"عندك حساب؟ سجل دخول\" else \"ما عندك حساب؟ سوي حساب\",\n                    fontWeight = FontWeight.Medium,\n                    textAlign = TextAlign.Center\n                )\n            }\n        }\n        AuthTermsAcknowledgement()"
+                  "        Button(\n            onClick = { isSignUpMode = !isSignUpMode; localError = null },\n            enabled = !uiState.isLoading,\n            modifier = Modifier.fillMaxWidth(),\n            colors = ButtonDefaults.colors(\n                containerColor = AuthSecondaryButtonBackground,\n                focusedContainerColor = Color(0xFF724BA6),\n                contentColor = AuthTextPrimary,\n                focusedContentColor = Color.White\n            ),\n            shape = ButtonDefaults.shape(RoundedCornerShape(16.dp))\n        ) {\n            Box(\n                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),\n                contentAlignment = Alignment.Center\n            ) {\n                Text(\n                    text = if (isSignUpMode) \"عندك حساب؟ سجل دخول\" else \"ما عندك حساب؟ سوي حساب\",\n                    fontWeight = FontWeight.Medium,\n                    textAlign = TextAlign.Center\n                )\n            }\n        }\n        if (isSignUpMode) {\n            Text(\n                text = \"الشروط: 6 خانات + حرف كبير + رمز (!@#$) على الأقل\",\n                color = AuthTextSecondary,\n                style = MaterialTheme.typography.bodySmall,\n                textAlign = TextAlign.Center,\n                modifier = Modifier.fillMaxWidth()\n            )\n        }\n        AuthTermsAcknowledgement()"
+              ),
+              (
+                  "        uiState.error?.takeIf { it.isNotBlank() }?.let { error ->",
+                  "        (localError ?: uiState.error)?.takeIf { it.isNotBlank() }?.let { error ->"
               ),
           ]
           for i, (old, new) in enumerate(pairs):
@@ -70,7 +78,7 @@ jobs:
               s = s.replace(old, new, 1)
           with open(p, "w", encoding="utf-8") as f:
               f.write(s)
-          print("Patched AuthQrSignInScreen.kt with SignUp button successfully.")
+          print("Patched AuthQrSignInScreen.kt with Username + Password rules successfully.")
           PYAUTH
           # Force RoiTopBar ON even if old preferences were saved on the TV
           sed -i 's/val modernSidebarEnabled = mainUiPrefs\.modernSidebarEnabled/val modernSidebarEnabled = true/' app/src/main/java/com/nuvio/tv/MainActivity.kt
@@ -185,16 +193,17 @@ jobs:
           url = (os.environ.get("SB_URL") or "").strip().strip('"').strip("'")
           url = re.sub(r'^https?://', lambda m: m.group(0).lower(), url, flags=re.I)
           url = re.sub(r'/rest/v1/?$', '', url, flags=re.I).rstrip('/')
+          if not url.startswith("https://"):
+              url = "https://sxkxcxaxlotkuqysndll.supabase.co"
           key = (os.environ.get("SB_KEY") or "").strip().strip('"').strip("'")
-          print(f"Supabase URL ok={url.startswith('https://')} len={len(url)} host={url.split('/')[2] if '://' in url else 'INVALID'}")
+          print(f"Supabase URL={url}")
           print(f"Supabase KEY len={len(key)} prefix={key[:10]}")
+          if not key:
+              raise SystemExit("::error::NUVIO_SUPABASE_ANON_KEY secret is empty in GitHub Secrets!")
           with open("local.properties", "a", encoding="utf-8") as f:
-              if url.startswith("https://") and key:
-                  f.write(f"\nNUVIO_SUPABASE_URL={url}\n")
-                  f.write(f"NUVIO_SUPABASE_ANON_KEY={key}\n")
-                  print("Wrote sanitized Supabase config to local.properties")
-              else:
-                  print("WARNING: Supabase URL/KEY invalid or empty, skipping to prevent crash")
+              f.write(f"\nNUVIO_SUPABASE_URL={url}\n")
+              f.write(f"NUVIO_SUPABASE_ANON_KEY={key}\n")
+          print("Wrote Supabase config to local.properties successfully.")
           PYSB
       - run: |
           M='maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
