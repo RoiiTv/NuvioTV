@@ -403,18 +403,56 @@
       }
     }
 
-    function addonDisplayName(name, url) {
-      const clean = (name || "").trim();
-      if (clean) return clean;
+    const manifestCache = (() => {
+      try { return JSON.parse(localStorage.getItem("roi_manifest_cache_v1") || "{}"); }
+      catch { return {}; }
+    })();
+
+    function saveManifestCache() {
+      try { localStorage.setItem("roi_manifest_cache_v1", JSON.stringify(manifestCache)); }
+      catch {}
+    }
+
+    function toManifestUrl(rawUrl) {
+      let u = (rawUrl || "").trim();
+      if (!u) return "";
+      if (u.startsWith("stremio://")) u = "https://" + u.slice("stremio://".length);
+      const [base, query] = u.split("?");
+      const cleanBase = base.replace(/\/+$/, "");
+      const withManifest = cleanBase.toLowerCase().endsWith("/manifest.json")
+        ? cleanBase
+        : `${cleanBase}/manifest.json`;
+      return query ? `${withManifest}?${query}` : withManifest;
+    }
+
+    function fallbackHostName(url) {
       try {
-        const u = new URL(url);
-        const host = u.hostname.replace(/^www\./, "");
-        const parts = u.pathname.split("/").filter(p => p && p.toLowerCase() !== "manifest.json");
-        if (parts.length && parts[0].length <= 24) return `${host}/${decodeURIComponent(parts[0])}`;
-        return host || "إضافة بدون اسم";
+        const u = new URL(url.startsWith("stremio://") ? "https://" + url.slice(10) : url);
+        return u.hostname.replace(/^www\./, "") || "إضافة بدون اسم";
       } catch {
         return "إضافة بدون اسم";
       }
+    }
+
+    async function fetchManifestInfo(rawUrl) {
+      const mUrl = toManifestUrl(rawUrl);
+      if (!mUrl) return null;
+      if (manifestCache[mUrl] && manifestCache[mUrl].name) return manifestCache[mUrl];
+      try {
+        const res = await fetch(mUrl, { method: "GET" });
+        if (!res.ok) return null;
+        const data = await res.json();
+        const info = {
+          name: (data.name || "").trim(),
+          version: (data.version || "").trim()
+        };
+        if (info.name) {
+          manifestCache[mUrl] = info;
+          saveManifestCache();
+          return info;
+        }
+      } catch {}
+      return null;
     }
 
     function renderAppAddons(list) {
@@ -423,18 +461,36 @@
         box.innerHTML = `<div class="muted">لا توجد إضافات مثبتة في التطبيق لهذا الحساب.</div>`;
         return;
       }
-      box.innerHTML = list.map(a => {
+      box.innerHTML = list.map((a, idx) => {
         const on = a.enabled !== false;
+        const dbName = (a.name || "").trim();
+        const mUrl = toManifestUrl(a.url);
+        const cached = mUrl ? manifestCache[mUrl] : null;
+        const initialName = dbName || (cached && cached.name) || "جاري جلب الاسم...";
+        const ver = (!dbName && cached && cached.version) ? ` <span class="muted" style="font-size:11px;">v${escapeHtml(cached.version)}</span>` : "";
         return `
           <div class="addon-item">
             <div style="min-width:0;flex:1;">
-              <strong>${escapeHtml(addonDisplayName(a.name, a.url))}</strong>
+              <strong id="app-addon-name-${idx}">${escapeHtml(initialName)}${ver}</strong>
               <span class="chip ${on ? "ok" : "off"}" style="margin-right:6px;">${on ? "مفعّلة" : "معطّلة"}</span>
               <div class="muted" style="word-break:break-all;">${escapeHtml(a.url || "")}</div>
             </div>
           </div>
         `;
       }).join("");
+
+      list.forEach(async (a, idx) => {
+        if ((a.name || "").trim()) return;
+        const el = document.getElementById(`app-addon-name-${idx}`);
+        const info = await fetchManifestInfo(a.url);
+        if (!el) return;
+        if (info && info.name) {
+          const ver = info.version ? ` <span class="muted" style="font-size:11px;">v${escapeHtml(info.version)}</span>` : "";
+          el.innerHTML = `${escapeHtml(info.name)}${ver}`;
+        } else {
+          el.textContent = fallbackHostName(a.url || "");
+        }
+      });
     }
 
     function renderAddons(list) {
