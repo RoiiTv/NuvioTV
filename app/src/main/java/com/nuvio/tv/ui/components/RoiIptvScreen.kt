@@ -107,6 +107,12 @@ private fun sbUrl(): String {
 }
 private fun sbKey(): String = BuildConfig.SUPABASE_ANON_KEY.trim()
 
+private tailrec fun Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 private fun loadSet(prefs: android.content.SharedPreferences, key: String): List<String> =
     prefs.getString(key, "").orEmpty().split("\n").filter { it.isNotBlank() }
 
@@ -176,6 +182,15 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
     LaunchedEffect(isExpanded) {
         if (isExpanded) {
             runCatching { expandFocusRequester.requestFocus() }
+        }
+    }
+
+    // Keep NuvioTV's in-app Ambient Mode from starting ONLY while inside Live TV (stays enabled everywhere else)
+    LaunchedEffect(ctx) {
+        val activity = ctx.findActivity()
+        while (true) {
+            activity?.onUserInteraction()
+            delay(30_000)
         }
     }
 
@@ -622,6 +637,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                                                 useController = false
                                                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                                                 setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                                                keepScreenOn = true
                                                 player = previewPlayer
                                             }
                                         },
