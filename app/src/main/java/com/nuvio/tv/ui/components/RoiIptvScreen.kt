@@ -32,7 +32,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Border
@@ -86,7 +88,6 @@ private const val K_RECENTS = "roi_iptv_recents"
 private const val DEF_SB = "https://sxkxcxaxlotkuqysndll.supabase.co"
 private const val PORTAL = "https://roiitv.github.io/NuvioTV/iptv.html"
 
-
 private const val CAT_ALL = "__ALL__"
 private const val CAT_FAVS = "__FAVS__"
 private const val CAT_RECENTS = "__RECENTS__"
@@ -130,11 +131,22 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
     var recentUrls by remember { mutableStateOf(loadSet(prefs, K_RECENTS)) }
     var previewChannel by remember { mutableStateOf<RoiIptvChannel?>(null) }
     val previewPlayer = remember(ctx) {
-        runCatching { ExoPlayer.Builder(ctx).build().apply { playWhenReady = true } }.getOrNull()
+        runCatching {
+            val httpFactory = DefaultHttpDataSource.Factory()
+                .setUserAgent("IPTVSmartersPlayer")
+                .setAllowCrossProtocolRedirects(true)
+                .setConnectTimeoutMs(15_000)
+                .setReadTimeoutMs(30_000)
+            ExoPlayer.Builder(ctx)
+                .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
+                .build()
+                .apply { playWhenReady = true }
+        }.getOrNull()
     }
     var previewPlaying by remember { mutableStateOf(false) }
     var previewLoading by remember { mutableStateOf(false) }
     var previewErr by remember { mutableStateOf(false) }
+    var previewErrMsg by remember { mutableStateOf<String?>(null) }
     var isExpanded by remember { mutableStateOf(false) }
 
     DisposableEffect(previewPlayer) {
@@ -159,6 +171,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                 previewPlaying = false
                 previewLoading = false
                 previewErr = true
+                previewErrMsg = error.errorCodeName
             }
         }
         previewPlayer?.addListener(listener)
@@ -181,6 +194,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
         }
         previewPlaying = false
         previewErr = false
+        previewErrMsg = null
         previewLoading = true
         player.stop()
         player.clearMediaItems()
@@ -198,6 +212,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
         if (streamUrl.isNullOrBlank()) {
             previewLoading = false
             previewErr = true
+            previewErrMsg = urlRes.exceptionOrNull()?.message ?: "تعذّر جلب رابط البث"
             return@LaunchedEffect
         }
         player.setMediaItem(MediaItem.fromUri(streamUrl))
@@ -399,9 +414,8 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
         modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(BgTop, BgBot)))
-            .padding(horizontal = 24.dp, vertical = 16.dp)
     ) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp)) {
             // Top Header Bar
             Row(
                 Modifier.fillMaxWidth(),
@@ -572,6 +586,9 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                                         update = { pv ->
                                             if (pv.player !== previewPlayer) pv.player = previewPlayer
                                         },
+                                        onRelease = { pv ->
+                                            pv.player = null
+                                        },
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 }
@@ -595,16 +612,22 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
-                                        if (pCh != null && previewLoading && !previewErr) {
+                                        if (pCh != null && (previewLoading || previewErr)) {
                                             Box(
                                                 Modifier
                                                     .align(Alignment.BottomCenter)
-                                                    .padding(bottom = 8.dp)
+                                                    .padding(bottom = 8.dp, start = 8.dp, end = 8.dp)
                                                     .clip(RoundedCornerShape(6.dp))
-                                                    .background(Color.Black.copy(0.65f))
+                                                    .background(Color.Black.copy(0.75f))
                                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                                             ) {
-                                                Text("جاري التشغيل...", color = Lav, fontSize = 10.sp)
+                                                Text(
+                                                    text = if (previewErr) (previewErrMsg ?: "تعذّر التشغيل") else "جاري التشغيل...",
+                                                    color = if (previewErr) Color(0xFFFF6E6E) else Lav,
+                                                    fontSize = 10.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
                                             }
                                         }
                                     }
@@ -678,7 +701,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                         PlayerView(viewCtx).apply {
                             useController = false
                             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                            setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                            setShutterBackgroundColor(android.graphics.Color.BLACK)
                             keepScreenOn = true
                             player = previewPlayer
                         }
@@ -686,8 +709,25 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                     update = { pv ->
                         if (pv.player !== previewPlayer) pv.player = previewPlayer
                     },
+                    onRelease = { pv ->
+                        pv.player = null
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
+                if (!previewPlaying) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = when {
+                                previewErr -> "تعذّر تشغيل القناة: ${previewErrMsg ?: "خطأ في البث"}"
+                                previewLoading -> "جاري تحميل البث..."
+                                else -> "جاري تجهيز القناة..."
+                            },
+                            color = if (previewErr) Color(0xFFFF6E6E) else Lav,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
                 Row(
                     Modifier
                         .align(Alignment.BottomCenter)
