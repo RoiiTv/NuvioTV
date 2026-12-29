@@ -1,7 +1,9 @@
 package com.nuvio.tv.ui.components
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -37,9 +39,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -166,6 +171,9 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
     var hudNonce by remember { mutableIntStateOf(0) }
     var previewInfo by remember { mutableStateOf("") }
     var previewStreamUrl by remember { mutableStateOf<String?>(null) }
+    var audioTracks by remember { mutableStateOf<List<Pair<androidx.media3.common.TrackGroup, Int>>>(emptyList()) }
+    var audioTrackLabels by remember { mutableStateOf<List<String>>(emptyList()) }
+    var selectedAudioIdx by remember { mutableIntStateOf(0) }
     val cacheFile = remember(ctx) { java.io.File(ctx.filesDir, "roi_iptv_cache.m3u") }
     val expandFocusRequester = remember { FocusRequester() }
 
@@ -229,6 +237,27 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                     }
                 }
             }
+            override fun onTracksChanged(tracks: Tracks) {
+                val found = mutableListOf<Pair<androidx.media3.common.TrackGroup, Int>>()
+                val labels = mutableListOf<String>()
+                for (group in tracks.groups) {
+                    if (group.type == C.TRACK_TYPE_AUDIO) {
+                        for (i in 0 until group.length) {
+                            if (group.isTrackSupported(i)) {
+                                val fmt = group.getTrackFormat(i)
+                                val lang = fmt.language?.takeIf { it.isNotBlank() && it != "und" }?.uppercase()
+                                val lbl = fmt.label?.takeIf { it.isNotBlank() }
+                                val name = listOfNotNull(lbl, lang).joinToString(" ").ifBlank { "تعليق ${found.size + 1}" }
+                                found.add(group.mediaTrackGroup to i)
+                                labels.add(name)
+                            }
+                        }
+                    }
+                }
+                audioTracks = found
+                audioTrackLabels = labels
+                if (selectedAudioIdx >= found.size) selectedAudioIdx = 0
+            }
             override fun onPlayerError(error: PlaybackException) {
                 previewPlaying = false
                 previewLoading = false
@@ -259,10 +288,13 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
         previewErrMsg = null
         previewInfo = ""
         previewStreamUrl = null
+        audioTracks = emptyList()
+        audioTrackLabels = emptyList()
+        selectedAudioIdx = 0
         previewLoading = true
         player.stop()
         player.clearMediaItems()
-        delay(650)
+        delay(800)
         val urlRes = withContext(Dispatchers.IO) {
             runCatching {
                 if (target.url.startsWith(ROI_ADDON_STREAM_PREFIX, ignoreCase = true)) {
@@ -439,25 +471,32 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
 
     BackHandler { when { isExpanded -> isExpanded = false; showSetup && channels.isNotEmpty() -> showSetup = false; else -> onClose() } }
 
-    val groupCounts = remember(channels) {
-        channels.groupingBy { it.group.ifBlank { "عام" } }.eachCount().entries.toList()
-    }
-    val recentCount = remember(channels, recentUrls) {
-        val set = recentUrls.toSet()
-        channels.count { set.contains(it.url) }
-    }
-    val filtered = remember(channels, selectedCat, query, favUrls, recentUrls) {
-        val q = query.trim().lowercase()
-        val base = when (selectedCat) {
-            CAT_ALL -> channels
-            CAT_FAVS -> channels.filter { favUrls.contains(it.url) }
-            CAT_RECENTS -> {
-                val map = channels.associateBy { it.url }
-                recentUrls.mapNotNull { map[it] }
-            }
-            else -> channels.filter { it.group.ifBlank { "عام" } == selectedCat }
+    val groupCounts by produceState(initialValue = emptyList>(), channels) {
+        value = withContext(Dispatchers.Default) {
+            channels.groupingBy { it.group.ifBlank { "عام" } }.eachCount().entries.toList()
         }
-        if (q.isEmpty()) base else base.filter { it.name.lowercase().contains(q) || it.group.lowercase().contains(q) }
+    }
+    val recentCount by produceState(initialValue = 0, channels, recentUrls) {
+        value = withContext(Dispatchers.Default) {
+            val set = recentUrls.toSet()
+            channels.count { set.contains(it.url) }
+        }
+    }
+    val filtered by produceState(initialValue = emptyList<RoiIptvChannel>(), channels, selectedCat, query, favUrls, recentUrls) {
+        val q = query.trim().lowercase()
+        if (q.isNotEmpty()) delay(150)
+        value = withContext(Dispatchers.Default) {
+            val base = when (selectedCat) {
+                CAT_ALL -> channels
+                CAT_FAVS -> channels.filter { favUrls.contains(it.url) }
+                CAT_RECENTS -> {
+                    val map = channels.associateBy { it.url }
+                    recentUrls.mapNotNull { map[it] }
+                }
+                else -> channels.filter { it.group.ifBlank { "عام" } == selectedCat }
+            }
+            if (q.isEmpty()) base else base.filter { it.name.lowercase().contains(q) || it.group.lowercase().contains(q) }
+        }
     }
 
     LaunchedEffect(filtered) {
@@ -594,7 +633,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                             }
                         } else {
                             LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                itemsIndexed(filtered, key = { idx, ch -> "${idx}_${ch.url}" }) { idx, ch ->
+                                itemsIndexed(filtered, key = { idx, _ -> idx }) { idx, ch ->
                                     ChannelListRow(
                                         index = idx + 1,
                                         ch = ch,
@@ -911,15 +950,36 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (filtered.size > 1) {
-                                PillBtn("◀ السابقة", false) {
-                                    val prev = if (curIdx - 1 < 0) filtered.lastIndex else curIdx - 1
-                                    previewChannel = filtered[prev]
+                            PillBtn("↗ تصدير", false) {
+                                val targetUrl = previewStreamUrl
+                                    ?: activeCh?.url?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
+                                if (!targetUrl.isNullOrBlank()) {
+                                    runCatching {
+                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                        ctx.startActivity(intent)
+                                    }.onFailure {
+                                        err = "تعذّر فتح الرابط في متصفح الجهاز."
+                                    }
+                                }
+                                hudNonce++
+                            }
+                            if (audioTracks.size > 1) {
+                                val activeAudioLabel = audioTrackLabels.getOrNull(selectedAudioIdx) ?: "تعليق ${selectedAudioIdx + 1}"
+                                PillBtn("🔊 $activeAudioLabel (${selectedAudioIdx + 1}/${audioTracks.size})", false) {
+                                    val nextIdx = (selectedAudioIdx + 1) % audioTracks.size
+                                    selectedAudioIdx = nextIdx
+                                    val (tg, ti) = audioTracks[nextIdx]
+                                    previewPlayer.trackSelectionParameters = previewPlayer.trackSelectionParameters
+                                        .buildUpon()
+                                        .setOverrideForType(TrackSelectionOverride(tg, listOf(ti)))
+                                        .build()
                                     hudNonce++
                                 }
-                                PillBtn("التالية ▶", false) {
-                                    val next = (curIdx + 1) % filtered.size
-                                    previewChannel = filtered[next]
+                            } else if (audioTracks.size == 1) {
+                                val activeAudioLabel = audioTrackLabels.firstOrNull() ?: "تعليق 1"
+                                PillBtn("🔊 $activeAudioLabel", false) {
                                     hudNonce++
                                 }
                             }
