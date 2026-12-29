@@ -28,6 +28,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -121,6 +128,81 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
     var favUrls by remember { mutableStateOf(loadSet(prefs, K_FAVS).toSet()) }
     var recentUrls by remember { mutableStateOf(loadSet(prefs, K_RECENTS)) }
     var previewChannel by remember { mutableStateOf<RoiIptvChannel?>(null) }
+    val previewPlayer = remember(ctx) {
+        runCatching { ExoPlayer.Builder(ctx).build().apply { playWhenReady = true } }.getOrNull()
+    }
+    var previewPlaying by remember { mutableStateOf(false) }
+    var previewLoading by remember { mutableStateOf(false) }
+    var previewErr by remember { mutableStateOf(false) }
+    var isExpanded by remember { mutableStateOf(false) }
+
+    DisposableEffect(previewPlayer) {
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                previewLoading = state == Player.STATE_BUFFERING
+                if (state == Player.STATE_READY) {
+                    previewErr = false
+                    previewPlaying = previewPlayer?.isPlaying == true
+                } else if (state == Player.STATE_IDLE || state == Player.STATE_ENDED) {
+                    previewPlaying = false
+                }
+            }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) {
+                    previewPlaying = true
+                    previewLoading = false
+                    previewErr = false
+                }
+            }
+            override fun onPlayerError(error: PlaybackException) {
+                previewPlaying = false
+                previewLoading = false
+                previewErr = true
+            }
+        }
+        previewPlayer?.addListener(listener)
+        onDispose {
+            previewPlayer?.removeListener(listener)
+            previewPlayer?.release()
+        }
+    }
+
+    LaunchedEffect(previewChannel, showSetup, streamFmt) {
+        val player = previewPlayer ?: return@LaunchedEffect
+        val target = previewChannel
+        if (showSetup || target == null) {
+            player.stop()
+            player.clearMediaItems()
+            previewPlaying = false
+            previewLoading = false
+            previewErr = false
+            return@LaunchedEffect
+        }
+        previewPlaying = false
+        previewErr = false
+        previewLoading = true
+        player.stop()
+        player.clearMediaItems()
+        delay(650)
+        val urlRes = withContext(Dispatchers.IO) {
+            runCatching {
+                if (target.url.startsWith(ROI_ADDON_STREAM_PREFIX, ignoreCase = true)) {
+                    resolveAddonStreamUrl(target.url.substring(ROI_ADDON_STREAM_PREFIX.length).trim(), streamFmt)
+                } else {
+                    applyFmt(target.url, streamFmt)
+                }
+            }
+        }
+        val streamUrl = urlRes.getOrNull()
+        if (streamUrl.isNullOrBlank()) {
+            previewLoading = false
+            previewErr = true
+            return@LaunchedEffect
+        }
+        player.setMediaItem(MediaItem.fromUri(streamUrl))
+        player.prepare()
+        player.playWhenReady = true
+    }
 
     var qrNonce by remember { mutableIntStateOf(0) }
     var qrCode by remember { mutableStateOf<String?>(null) }
@@ -138,22 +220,27 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
         val nextRecent = listOf(ch.url) + recentUrls.filter { it != ch.url }
         recentUrls = nextRecent.take(40)
         saveSet(prefs, K_RECENTS, recentUrls)
-        if (ch.url.startsWith(ROI_ADDON_STREAM_PREFIX, ignoreCase = true)) {
-            val streamEndpoint = ch.url.substring(ROI_ADDON_STREAM_PREFIX.length).trim()
-            loading = true; err = null
-            scope.launch {
-                val resolved = withContext(Dispatchers.IO) {
-                    runCatching { resolveAddonStreamUrl(streamEndpoint, streamFmt) }
-                }
-                loading = false
-                resolved.onSuccess { streamUrl ->
-                    onPlayChannel(streamUrl, ch.name, ch.logo)
-                }.onFailure { e ->
-                    err = e.message ?: "تعذّر تشغيل القناة."
-                }
-            }
+        if (previewPlayer != null) {
+            previewChannel = ch
+            isExpanded = true
         } else {
-            onPlayChannel(applyFmt(ch.url, streamFmt), ch.name, ch.logo)
+            if (ch.url.startsWith(ROI_ADDON_STREAM_PREFIX, ignoreCase = true)) {
+                val streamEndpoint = ch.url.substring(ROI_ADDON_STREAM_PREFIX.length).trim()
+                loading = true; err = null
+                scope.launch {
+                    val resolved = withContext(Dispatchers.IO) {
+                        runCatching { resolveAddonStreamUrl(streamEndpoint, streamFmt) }
+                    }
+                    loading = false
+                    resolved.onSuccess { streamUrl ->
+                        onPlayChannel(streamUrl, ch.name, ch.logo)
+                    }.onFailure { e ->
+                        err = e.message ?: "تعذّر تشغيل القناة."
+                    }
+                }
+            } else {
+                onPlayChannel(applyFmt(ch.url, streamFmt), ch.name, ch.logo)
+            }
         }
     }
 
@@ -278,7 +365,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
         qrStatus = "انتهت صلاحية الرمز، اضغط تجديد الباركود."
     }
 
-    BackHandler { if (showSetup && channels.isNotEmpty()) showSetup = false else onClose() }
+    BackHandler { when { isExpanded -> isExpanded = false; showSetup && channels.isNotEmpty() -> showSetup = false; else -> onClose() } }
 
     val groupCounts = remember(channels) {
         channels.groupingBy { it.group.ifBlank { "عام" } }.eachCount().entries.sortedBy { it.key }
@@ -367,6 +454,10 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                         channels = emptyList()
                         favUrls = emptySet()
                         recentUrls = emptyList()
+                        previewPlayer?.stop()
+                        previewPlayer?.clearMediaItems()
+                        previewPlaying = false
+                        isExpanded = false
                         previewChannel = null
                         err = null
                         qrErr = null
@@ -467,20 +558,66 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                                     .border(1.dp, BorderSub, RoundedCornerShape(12.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (pCh != null && !pCh.logo.isNullOrBlank()) {
-                                    AsyncImage(
-                                        model = pCh.logo,
-                                        contentDescription = pCh.name,
-                                        contentScale = ContentScale.Fit,
-                                        modifier = Modifier.fillMaxSize().padding(18.dp)
+                                if (!isExpanded && pCh != null && previewPlayer != null) {
+                                    AndroidView(
+                                        factory = { viewCtx ->
+                                            PlayerView(viewCtx).apply {
+                                                useController = false
+                                                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                                                player = previewPlayer
+                                            }
+                                        },
+                                        update = { pv ->
+                                            if (pv.player !== previewPlayer) pv.player = previewPlayer
+                                        },
+                                        modifier = Modifier.fillMaxSize()
                                     )
+                                }
+                                if (!previewPlaying) {
+                                    Box(
+                                        Modifier.fillMaxSize().background(Color(0xFF0A0812).copy(0.88f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (pCh != null && !pCh.logo.isNullOrBlank()) {
+                                            AsyncImage(
+                                                model = pCh.logo,
+                                                contentDescription = pCh.name,
+                                                contentScale = ContentScale.Fit,
+                                                modifier = Modifier.fillMaxSize().padding(18.dp)
+                                            )
+                                        } else {
+                                            Text(
+                                                text = pCh?.name?.take(3)?.uppercase() ?: "TV",
+                                                color = Ring,
+                                                fontSize = 34.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        if (pCh != null && previewLoading && !previewErr) {
+                                            Box(
+                                                Modifier
+                                                    .align(Alignment.BottomCenter)
+                                                    .padding(bottom = 8.dp)
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(Color.Black.copy(0.65f))
+                                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                                            ) {
+                                                Text("جاري التشغيل...", color = Lav, fontSize = 10.sp)
+                                            }
+                                        }
+                                    }
                                 } else {
-                                    Text(
-                                        text = pCh?.name?.take(3)?.uppercase() ?: "TV",
-                                        color = Ring,
-                                        fontSize = 34.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    Box(
+                                        Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(8.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(Color(0xCCDC2626))
+                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    ) {
+                                        Text("● مباشر", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    }
                                 }
                             }
                             if (pCh != null) {
@@ -515,7 +652,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
 
                         if (pCh != null) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PillBtn("▶ تشغيل القناة", true, Modifier.fillMaxWidth()) { play(pCh) }
+                                PillBtn("⛶ تكبير الشاشة (بدون توقف)", true, Modifier.fillMaxWidth()) { play(pCh) }
                                 val isFav = favUrls.contains(pCh.url)
                                 PillBtn(
                                     if (isFav) "★ إزالة من المفضلة" else "☆ إضافة إلى المفضلة",
@@ -525,6 +662,62 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                             }
                         }
                     }
+                }
+            }
+        }
+
+        if (isExpanded && previewPlayer != null) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+            ) {
+                AndroidView(
+                    factory = { viewCtx ->
+                        PlayerView(viewCtx).apply {
+                            useController = false
+                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                            keepScreenOn = true
+                            player = previewPlayer
+                        }
+                    },
+                    update = { pv ->
+                        if (pv.player !== previewPlayer) pv.player = previewPlayer
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+                Row(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC0A0812))))
+                        .padding(horizontal = 28.dp, vertical = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xCCDC2626))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text("● مباشر", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text(
+                            text = previewChannel?.name.orEmpty(),
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    PillBtn("تصغير الشاشة", false) { isExpanded = false }
                 }
             }
         }
