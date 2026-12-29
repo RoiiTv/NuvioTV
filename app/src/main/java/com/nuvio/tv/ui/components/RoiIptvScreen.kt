@@ -471,9 +471,9 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
 
     BackHandler { when { isExpanded -> isExpanded = false; showSetup && channels.isNotEmpty() -> showSetup = false; else -> onClose() } }
 
-    val groupCounts by produceState(initialValue = emptyList>(), channels) {
+    val groupCounts: List<Pair<String, Int>> by produceState(initialValue = emptyList(), channels) {
         value = withContext(Dispatchers.Default) {
-            channels.groupingBy { it.group.ifBlank { "عام" } }.eachCount().entries.toList()
+            channels.groupingBy { it.group.ifBlank { "عام" } }.eachCount().entries.map { it.key to it.value }
         }
     }
     val recentCount by produceState(initialValue = 0, channels, recentUrls) {
