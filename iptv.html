@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Roi TV — إعداد مشغّل IPTV</title>
+  <title>Roi TV — إعداد الإضافة</title>
   <style>
     :root {
       --bg-top: #141021;
@@ -150,6 +150,12 @@
       background: var(--violet);
       color: #fff;
     }
+    .btn-secondary {
+      background: #251e3b;
+      color: var(--lavender);
+      border: 1px solid var(--border);
+      margin-top: 8px;
+    }
     .status-box {
       margin-top: 12px;
       padding: 11px 13px;
@@ -164,6 +170,31 @@
       background: rgba(255, 110, 110, 0.12);
       border-color: rgba(255, 110, 110, 0.45);
       color: #fecaca;
+    }
+    .gen-box {
+      margin-top: 14px;
+      padding: 13px;
+      border-radius: 12px;
+      background: rgba(16, 185, 129, 0.08);
+      border: 1px solid var(--ok-bd);
+    }
+    .gen-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #a7f3d0;
+      margin-bottom: 8px;
+    }
+    .gen-url {
+      width: 100%;
+      padding: 10px 11px;
+      border-radius: 9px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: #a7f3d0;
+      font-size: 12px;
+      word-break: break-all;
+      line-height: 1.5;
+      user-select: all;
     }
     .cats-section {
       margin-top: 16px;
@@ -222,8 +253,8 @@
       <div class="brand-left">
         <div class="badge">Roi</div>
         <div>
-          <h1>إعداد مشغّل IPTV</h1>
-          <div class="sub">اختبر الاشتراك واختر تصنيفاتك وأرسلها للتلفزيون</div>
+          <h1>تجهيز وتفعيل الإضافة</h1>
+          <div class="sub">جهّز رابط الإضافة من هنا ثم فعّله من تبويب «تفعيل الإضافة»</div>
         </div>
       </div>
       <div id="codePill" class="code-pill">—</div>
@@ -248,12 +279,14 @@
             <input id="xtreamPass" type="password" placeholder="password" dir="ltr" />
           </div>
         </div>
+        <label for="addonName">اسم الإضافة (اختياري)</label>
+        <input id="addonName" type="text" value="Roi Live TV" />
       </div>
 
       <div id="m3uFields" class="hidden">
         <label for="m3uUrl">رابط الإضافة (manifest.json)</label>
         <input id="m3uUrl" type="url" placeholder="https://example.com/.../manifest.json" dir="ltr" />
-        <div class="hint" style="margin-top:6px;text-align:right">أدخل رابط manifest.json لأي إضافة Stremio/Nuvio وسيتم تفعيلها وإضافتها تلقائياً للتطبيق (مستقلة عن IPTV).</div>
+        <div class="hint" style="margin-top:6px;text-align:right">الصق رابط الإضافة (manifest.json) هنا وسيتم تفعيلها وإضافتها تلقائياً للشاشة.</div>
       </div>
 
       <label>صيغة التشغيل المفضّلة</label>
@@ -278,7 +311,15 @@
         <div id="catsList" class="cats-list"></div>
       </div>
 
-      <button class="btn btn-submit" id="submitBtn" type="submit">إرسال إلى التلفزيون</button>
+      <button class="btn btn-submit" id="submitBtn" type="submit">توليد رابط الإضافة (manifest.json)</button>
+
+      <div id="genBox" class="gen-box hidden">
+        <div class="gen-title">تم تجهيز رابط الإضافة بنجاح — انسخه وضعه في تبويب «تفعيل الإضافة»:</div>
+        <div id="genUrl" class="gen-url" dir="ltr"></div>
+        <button class="btn btn-secondary" id="copyGenBtn" type="button">نسخ رابط الإضافة</button>
+        <button class="btn btn-submit" id="sendToActivateBtn" type="button" style="margin-top:8px">نقل الرابط إلى تبويب «تفعيل الإضافة»</button>
+      </div>
+
       <div class="msg" id="msg"></div>
       <div class="hint">ملاحظة: Roi TV هو مشغّل فقط ولا يوفّر قنوات. استخدم فقط قوائم وروابط مصرّح بها.</div>
     </form>
@@ -287,6 +328,7 @@
   <script>
     const SUPABASE_URL = "https://sxkxcxaxlotkuqysndll.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_HoYD4ILZo5Ut_ofHCgGe3A_0Jejngfd";
+    const WORKER_BASE = "https://nu.d7oomqqwweerrrr.workers.dev";
 
     const params = new URLSearchParams(window.location.search);
     const code = (params.get("code") || "").trim();
@@ -299,6 +341,10 @@
     const catsList = document.getElementById("catsList");
     const catsCount = document.getElementById("catsCount");
     const catSearch = document.getElementById("catSearch");
+    const genBox = document.getElementById("genBox");
+    const genUrl = document.getElementById("genUrl");
+    const copyGenBtn = document.getElementById("copyGenBtn");
+    const sendToActivateBtn = document.getElementById("sendToActivateBtn");
 
     codePill.textContent = code ? code : "بدون رمز";
 
@@ -314,6 +360,13 @@
     const fmtHls = document.getElementById("fmtHls");
     const fmtTs = document.getElementById("fmtTs");
 
+    function b64urlEncode(str) {
+      const bytes = new TextEncoder().encode(str);
+      let bin = "";
+      for (const b of bytes) bin += String.fromCharCode(b);
+      return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+    }
+
     function resetTest() {
       statusBox.classList.add("hidden");
       catsSection.classList.add("hidden");
@@ -324,7 +377,8 @@
 
     const fmtSection = fmtHls.parentElement;
     const fmtLabel = fmtSection.previousElementSibling;
-    tabXtream.onclick = () => {
+
+    function switchToXtream() {
       mode = "xtream";
       tabXtream.classList.add("active");
       tabM3u.classList.remove("active");
@@ -333,10 +387,12 @@
       fmtSection.classList.remove("hidden");
       if (fmtLabel) fmtLabel.classList.remove("hidden");
       testBtn.textContent = "اختبار الاتصال وجلب التصنيفات";
-      submitBtn.textContent = "إرسال إلى التلفزيون";
+      submitBtn.textContent = "توليد رابط الإضافة (manifest.json)";
+      showMsg("");
       resetTest();
-    };
-    tabM3u.onclick = () => {
+    }
+
+    function switchToAddon() {
       mode = "addon";
       tabM3u.classList.add("active");
       tabXtream.classList.remove("active");
@@ -344,10 +400,16 @@
       xtreamFields.classList.add("hidden");
       fmtSection.classList.add("hidden");
       if (fmtLabel) fmtLabel.classList.add("hidden");
+      genBox.classList.add("hidden");
       testBtn.textContent = "فحص رابط الإضافة (manifest.json)";
       submitBtn.textContent = "تفعيل وإرسال الإضافة للتلفزيون";
+      showMsg("");
       resetTest();
-    };
+    }
+
+    tabXtream.onclick = switchToXtream;
+    tabM3u.onclick = switchToAddon;
+
     fmtHls.onclick = () => {
       format = "hls";
       fmtHls.classList.add("active");
@@ -415,6 +477,32 @@
       renderCats();
     };
 
+    copyGenBtn.onclick = async () => {
+      const urlText = genUrl.textContent.trim();
+      if (!urlText) return;
+      try {
+        await navigator.clipboard.writeText(urlText);
+        copyGenBtn.textContent = "تم النسخ ✅";
+        setTimeout(() => { copyGenBtn.textContent = "نسخ رابط الإضافة"; }, 2000);
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(genUrl);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        copyGenBtn.textContent = "حددنا الرابط — اضغط نسخ";
+        setTimeout(() => { copyGenBtn.textContent = "نسخ رابط الإضافة"; }, 2500);
+      }
+    };
+
+    sendToActivateBtn.onclick = () => {
+      const urlText = genUrl.textContent.trim();
+      if (!urlText) return;
+      document.getElementById("m3uUrl").value = urlText;
+      switchToAddon();
+      showMsg("تم نقل الرابط — اضغط «تفعيل وإرسال الإضافة للتلفزيون» لإضافتها للشاشة.", "ok");
+    };
+
     testBtn.onclick = async () => {
       showMsg("");
       resetTest();
@@ -470,7 +558,13 @@
           showStatus(`الإضافة صالحة! الاسم: ${data.name} · الإصدار: ${data.version || "—"} · الكتالوجات: ${catCount}`);
         }
       } catch (err) {
-        const extra = (location.protocol === "https:" && /^http:\/\//i.test(document.getElementById("xtreamHost").value.trim() || document.getElementById("m3uUrl").value.trim())) ? " (المتصفح يمنع فحص روابط http من صفحة https — تقدر تضغط إرسال للتلفزيون مباشرة)" : ""; showStatus("فشل الاتصال: " + err.message + extra, true);
+        const rawInput = mode === "addon"
+          ? document.getElementById("m3uUrl").value.trim()
+          : document.getElementById("xtreamHost").value.trim();
+        const extra = (location.protocol === "https:" && /^http:\/\//i.test(rawInput))
+          ? " (المتصفح يمنع فحص روابط http من صفحة https — تقدر تضغط الزر مباشرة)"
+          : "";
+        showStatus("فشل الاتصال: " + err.message + extra, true);
       } finally {
         testBtn.disabled = false;
         testBtn.textContent = mode === "addon" ? "فحص رابط الإضافة (manifest.json)" : "اختبار الاتصال وجلب التصنيفات";
@@ -479,29 +573,45 @@
 
     document.getElementById("iptvForm").onsubmit = async (e) => {
       e.preventDefault();
-      if (!code) return showMsg("افتح الصفحة عن طريق مسح الباركود من التلفزيون.", "err");
+      showMsg("");
 
-      let finalUrl = "";
-      const catsParam = selected.size > 0
-        ? `&roi_cats=${encodeURIComponent(Array.from(selected).join(","))}`
-        : "";
-
-      if (mode === "addon") {
-        let addonUrl = document.getElementById("m3uUrl").value.trim();
-        if (!addonUrl) return showMsg("أدخل رابط الإضافة (manifest.json) أولاً.", "err");
-        if (!/^https?:\/\//i.test(addonUrl)) addonUrl = "https://" + addonUrl;
-        finalUrl = "roi-addon:" + addonUrl;
-      } else {
+      // Tab 1: Generate addon manifest.json URL ONLY (do NOT send to TV yet)
+      if (mode === "xtream") {
         const host = normalizeHost(document.getElementById("xtreamHost").value);
         const user = document.getElementById("xtreamUser").value.trim();
         const pass = document.getElementById("xtreamPass").value;
-        if (!host || !user || !pass) return showMsg("أكمل جميع بيانات Xtream.", "err");
-        const out = format === "hls" ? "m3u8" : "ts";
-        finalUrl = `${host}/get.php?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}&type=m3u_plus&output=${out}${catsParam}`;
+        const name = (document.getElementById("addonName").value || "").trim() || "Roi Live TV";
+        if (!host || !user || !pass) return showMsg("أكمل جميع بيانات Xtream أولاً.", "err");
+
+        const cfg = {
+          type: "xtream",
+          host,
+          user,
+          pass,
+          fmt: format === "hls" ? "m3u8" : "ts",
+          name,
+          cats: Array.from(selected),
+        };
+        const manifestUrl = `${WORKER_BASE}/${b64urlEncode(JSON.stringify(cfg))}/manifest.json`;
+        genUrl.textContent = manifestUrl;
+        genBox.classList.remove("hidden");
+        showMsg("تم توليد الإضافة! انسخها أو انقلها لتبويب «تفعيل الإضافة».", "ok");
+        return;
       }
 
+      // Tab 2: Activate addon on TV screen via Supabase QR RPC
+      if (!code) return showMsg("افتح الصفحة عن طريق مسح الباركود من التلفزيون.", "err");
+
+      let addonUrl = document.getElementById("m3uUrl").value.trim();
+      if (!addonUrl) return showMsg("أدخل رابط الإضافة (manifest.json) أولاً.", "err");
+      if (!/^https?:\/\//i.test(addonUrl)) addonUrl = "https://" + addonUrl;
+      if (!addonUrl.toLowerCase().includes("manifest.json")) {
+        addonUrl = addonUrl.replace(/\/+$/, "") + "/manifest.json";
+      }
+      const finalUrl = "roi-addon:" + addonUrl;
+
       submitBtn.disabled = true;
-      showMsg("جاري الإرسال إلى التلفزيون...");
+      showMsg("جاري تفعيل الإضافة وإرسالها إلى التلفزيون...");
 
       try {
         const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/roi_submit_iptv_qr`, {
@@ -520,7 +630,7 @@
           const errText = await res.text();
           throw new Error(errText || ("HTTP " + res.status));
         }
-        showMsg("تم الإرسال بنجاح! شوف شاشة التلفزيون الحين.", "ok");
+        showMsg("تمت إضافة الإضافة بنجاح! شوف شاشة التلفزيون الحين.", "ok");
       } catch (err) {
         showMsg("تعذّر الإرسال: " + err.message, "err");
       } finally {
