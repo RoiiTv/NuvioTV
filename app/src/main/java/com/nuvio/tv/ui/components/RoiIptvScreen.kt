@@ -157,6 +157,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
     var favUrls by remember { mutableStateOf(loadSet(prefs, K_FAVS).toSet()) }
     var recentUrls by remember { mutableStateOf(loadSet(prefs, K_RECENTS)) }
     var previewChannel by remember { mutableStateOf<RoiIptvChannel?>(null) }
+    var playingChannel by remember { mutableStateOf<RoiIptvChannel?>(null) }
     val previewPlayer = remember(ctx) {
         runCatching {
             val httpFactory = DefaultHttpDataSource.Factory()
@@ -308,9 +309,9 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
         }
     }
 
-    LaunchedEffect(previewChannel?.url, showSetup, streamFmt) {
+    LaunchedEffect(playingChannel?.url, showSetup, streamFmt) {
         val player = previewPlayer ?: return@LaunchedEffect
-        val target = previewChannel
+        val target = playingChannel
         if (showSetup || target == null) {
             player.stop()
             player.clearMediaItems()
@@ -319,7 +320,6 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
             previewErr = false
             return@LaunchedEffect
         }
-        delay(1200)
         previewPlaying = false
         previewErr = false
         previewErrMsg = null
@@ -365,19 +365,31 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
         saveSet(prefs, K_FAVS, next.toList())
     }
 
-    fun play(ch: RoiIptvChannel) {
+    fun startPreview(ch: RoiIptvChannel) {
         if (recentUrls.firstOrNull() != ch.url) {
             val nextRecent = listOf(ch.url) + recentUrls.filter { it != ch.url }
             recentUrls = nextRecent.take(40)
             saveSet(prefs, K_RECENTS, recentUrls)
         }
-        // Expand seamlessly using the exact same live ExoPlayer instance (no restart, no Home/Settings flash)
-        if (previewChannel?.url != ch.url) {
-            previewChannel = ch
-        }
+        previewChannel = ch
+        playingChannel = ch
+    }
+
+    fun expandChannel(ch: RoiIptvChannel) {
+        startPreview(ch)
         hudVisible = true
         hudNonce++
         isExpanded = true
+    }
+
+    fun onChannelClick(ch: RoiIptvChannel) {
+        if (playingChannel?.url == ch.url) {
+            hudVisible = true
+            hudNonce++
+            isExpanded = true
+        } else {
+            startPreview(ch)
+        }
     }
 
     fun load(url: String) {
@@ -431,6 +443,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                 channels = list
                 selectedCat = CAT_ALL
                 previewChannel = list.firstOrNull()
+                playingChannel = null
                 showSetup = false
                 qrErr = null
             }.onFailure { e ->
@@ -659,6 +672,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                         previewPlaying = false
                         isExpanded = false
                         previewChannel = null
+                        playingChannel = null
                         err = null
                         qrErr = null
                         qrNonce++
@@ -761,10 +775,10 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                                     ChannelListRow(
                                         index = idx + 1,
                                         ch = ch,
-                                        isSelected = previewChannel?.url == ch.url,
+                                        isSelected = playingChannel?.url == ch.url || previewChannel?.url == ch.url,
                                         isFav = favUrls.contains(ch.url),
                                         onFocus = { if (previewChannel?.url != ch.url) previewChannel = ch },
-                                        onClick = { play(ch) },
+                                        onClick = { onChannelClick(ch) },
                                         modifier = rowMod
                                     )
                                 }
@@ -801,7 +815,8 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                                     .border(1.dp, BorderSub, RoundedCornerShape(12.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (!isExpanded && pCh != null && previewPlayer != null) {
+                                val isFocusedPlaying = pCh != null && playingChannel?.url == pCh.url
+                                if (!isExpanded && isFocusedPlaying && previewPlayer != null) {
                                     AndroidView(
                                         factory = { viewCtx ->
                                             PlayerView(viewCtx).apply {
@@ -821,7 +836,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 }
-                                if (!previewPlaying) {
+                                if (!isFocusedPlaying || !previewPlaying) {
                                     Box(
                                         Modifier.fillMaxSize().background(Color(0xFF0A0812).copy(0.88f)),
                                         contentAlignment = Alignment.Center
@@ -841,22 +856,30 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
-                                        if (pCh != null && (previewLoading || previewErr)) {
-                                            Box(
-                                                Modifier
-                                                    .align(Alignment.BottomCenter)
-                                                    .padding(bottom = 8.dp, start = 8.dp, end = 8.dp)
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .background(Color.Black.copy(0.75f))
-                                                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                                            ) {
-                                                Text(
-                                                    text = if (previewErr) (previewErrMsg ?: "تعذّر التشغيل") else "جاري التشغيل...",
-                                                    color = if (previewErr) Color(0xFFFF6E6E) else Lav,
-                                                    fontSize = 10.sp,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
+                                        if (pCh != null) {
+                                            val hintText = when {
+                                                !isFocusedPlaying -> "اضغط OK لتشغيل القناة"
+                                                previewErr -> previewErrMsg ?: "تعذّر التشغيل"
+                                                previewLoading -> "جاري التشغيل..."
+                                                else -> null
+                                            }
+                                            if (hintText != null) {
+                                                Box(
+                                                    Modifier
+                                                        .align(Alignment.BottomCenter)
+                                                        .padding(bottom = 8.dp, start = 8.dp, end = 8.dp)
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .background(Color.Black.copy(0.75f))
+                                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                                ) {
+                                                    Text(
+                                                        text = hintText,
+                                                        color = if (isFocusedPlaying && previewErr) Color(0xFFFF6E6E) else Lav,
+                                                        fontSize = 10.sp,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -902,8 +925,14 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                         }
 
                         if (pCh != null) {
+                            val isPlayingThis = playingChannel?.url == pCh.url
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PillBtn("⛶ تكبير الشاشة", true, Modifier.fillMaxWidth().focusRequester(previewExpandFocus)) { play(pCh) }
+                                if (isPlayingThis) {
+                                    PillBtn("⛶ تكبير الشاشة", true, Modifier.fillMaxWidth().focusRequester(previewExpandFocus)) { expandChannel(pCh) }
+                                } else {
+                                    PillBtn("▶ تشغيل القناة", true, Modifier.fillMaxWidth().focusRequester(previewExpandFocus)) { startPreview(pCh) }
+                                    PillBtn("⛶ تكبير الشاشة", false, Modifier.fillMaxWidth()) { expandChannel(pCh) }
+                                }
                                 val isFav = favUrls.contains(pCh.url)
                                 PillBtn(
                                     if (isFav) "★ إزالة من المفضلة" else "☆ إضافة إلى المفضلة",
@@ -918,7 +947,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
         }
 
         if (isExpanded && previewPlayer != null) {
-            val activeCh = previewChannel
+            val activeCh = playingChannel ?: previewChannel
             val curIdx = remember(filtered, activeCh?.url) {
                 filtered.indexOfFirst { it.url == activeCh?.url }.coerceAtLeast(0)
             }
