@@ -148,6 +148,8 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
     var previewErr by remember { mutableStateOf(false) }
     var previewErrMsg by remember { mutableStateOf<String?>(null) }
     var isExpanded by remember { mutableStateOf(false) }
+    var previewInfo by remember { mutableStateOf("") }
+    var previewStreamUrl by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(previewPlayer) {
         val listener = object : Player.Listener {
@@ -165,15 +167,30 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                     previewPlaying = true
                     previewLoading = false
                     previewErr = false
+                    val vf = previewPlayer?.videoFormat
+                    if (vf != null) {
+                        val res = when {
+                            vf.height >= 2000 -> "4K"
+                            vf.height >= 1000 -> "1080p"
+                            vf.height >= 700 -> "720p"
+                            vf.height > 0 -> "${vf.height}p"
+                            else -> ""
+                        }
+                        val fps = if (vf.frameRate > 0f) "${vf.frameRate.toInt()}fps" else ""
+                        val codec = when {
+                            vf.sampleMimeType?.contains("hevc", true) == true || vf.sampleMimeType?.contains("h265", true) == true -> "HEVC"
+                            vf.sampleMimeType?.contains("avc", true) == true || vf.sampleMimeType?.contains("h264", true) == true -> "H264"
+                            else -> ""
+                        }
+                        previewInfo = listOf(res, fps, codec).filter { it.isNotBlank() }.joinToString(" · ")
+                    }
                 }
             }
             override fun onPlayerError(error: PlaybackException) {
                 previewPlaying = false
                 previewLoading = false
                 previewErr = true
-val httpCode = (error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode
-previewErrMsg = if (httpCode != null) "HTTP $httpCode" else error.errorCodeName
-
+                previewErrMsg = error.errorCodeName
             }
         }
         previewPlayer?.addListener(listener)
@@ -197,6 +214,8 @@ previewErrMsg = if (httpCode != null) "HTTP $httpCode" else error.errorCodeName
         previewPlaying = false
         previewErr = false
         previewErrMsg = null
+        previewInfo = ""
+        previewStreamUrl = null
         previewLoading = true
         player.stop()
         player.clearMediaItems()
@@ -217,6 +236,7 @@ previewErrMsg = if (httpCode != null) "HTTP $httpCode" else error.errorCodeName
             previewErrMsg = urlRes.exceptionOrNull()?.message ?: "تعذّر جلب رابط البث"
             return@LaunchedEffect
         }
+        previewStreamUrl = streamUrl
         player.setMediaItem(MediaItem.fromUri(streamUrl))
         player.prepare()
         player.playWhenReady = true
@@ -238,27 +258,31 @@ previewErrMsg = if (httpCode != null) "HTTP $httpCode" else error.errorCodeName
         val nextRecent = listOf(ch.url) + recentUrls.filter { it != ch.url }
         recentUrls = nextRecent.take(40)
         saveSet(prefs, K_RECENTS, recentUrls)
-        if (previewPlayer != null) {
-            previewChannel = ch
-            isExpanded = true
-        } else {
-            if (ch.url.startsWith(ROI_ADDON_STREAM_PREFIX, ignoreCase = true)) {
-                val streamEndpoint = ch.url.substring(ROI_ADDON_STREAM_PREFIX.length).trim()
-                loading = true; err = null
-                scope.launch {
-                    val resolved = withContext(Dispatchers.IO) {
-                        runCatching { resolveAddonStreamUrl(streamEndpoint, streamFmt) }
-                    }
-                    loading = false
-                    resolved.onSuccess { streamUrl ->
-                        onPlayChannel(streamUrl, ch.name, ch.logo)
-                    }.onFailure { e ->
-                        err = e.message ?: "تعذّر تشغيل القناة."
-                    }
+        val cachedUrl = if (previewChannel?.url == ch.url) previewStreamUrl else null
+        isExpanded = false
+        previewPlayer?.stop()
+        previewPlayer?.clearMediaItems()
+        previewPlaying = false
+        if (!cachedUrl.isNullOrBlank()) {
+            onPlayChannel(cachedUrl, ch.name, ch.logo)
+            return
+        }
+        if (ch.url.startsWith(ROI_ADDON_STREAM_PREFIX, ignoreCase = true)) {
+            val streamEndpoint = ch.url.substring(ROI_ADDON_STREAM_PREFIX.length).trim()
+            loading = true; err = null
+            scope.launch {
+                val resolved = withContext(Dispatchers.IO) {
+                    runCatching { resolveAddonStreamUrl(streamEndpoint, streamFmt) }
                 }
-            } else {
-                onPlayChannel(applyFmt(ch.url, streamFmt), ch.name, ch.logo)
+                loading = false
+                resolved.onSuccess { streamUrl ->
+                    onPlayChannel(streamUrl, ch.name, ch.logo)
+                }.onFailure { e ->
+                    err = e.message ?: "تعذّر تشغيل القناة."
+                }
             }
+        } else {
+            onPlayChannel(applyFmt(ch.url, streamFmt), ch.name, ch.logo)
         }
     }
 
@@ -671,6 +695,15 @@ previewErrMsg = if (httpCode != null) "HTTP $httpCode" else error.errorCodeName
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
+                                if (previewInfo.isNotBlank()) {
+                                    Text(
+                                        text = "$previewInfo · ${if (streamFmt == "m3u8") "HLS" else "TS"}",
+                                        color = Muted,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                }
                             } else {
                                 Text("اختر قناة للمعاينة", color = Muted, fontSize = 14.sp)
                             }
@@ -678,7 +711,7 @@ previewErrMsg = if (httpCode != null) "HTTP $httpCode" else error.errorCodeName
 
                         if (pCh != null) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PillBtn("⛶ تكبير الشاشة (بدون توقف)", true, Modifier.fillMaxWidth()) { play(pCh) }
+                                PillBtn("▶ تشغيل (المشغّل الكامل)", true, Modifier.fillMaxWidth()) { play(pCh) }
                                 val isFav = favUrls.contains(pCh.url)
                                 PillBtn(
                                     if (isFav) "★ إزالة من المفضلة" else "☆ إضافة إلى المفضلة",
@@ -751,16 +784,44 @@ previewErrMsg = if (httpCode != null) "HTTP $httpCode" else error.errorCodeName
                         ) {
                             Text("● مباشر", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
-                        Text(
-                            text = previewChannel?.name.orEmpty(),
-                            color = Color.White,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = previewChannel?.name.orEmpty(),
+                                color = Color.White,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val metaLabel = listOf(
+                                previewInfo,
+                                if (streamFmt == "m3u8") "HLS" else "TS"
+                            ).filter { it.isNotBlank() }.joinToString(" · ")
+                            if (metaLabel.isNotBlank()) {
+                                Text(
+                                    text = metaLabel,
+                                    color = Lav.copy(0.85f),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
-                    PillBtn("تصغير الشاشة", false) { isExpanded = false }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (filtered.size > 1) {
+                            val curIdx = filtered.indexOfFirst { it.url == previewChannel?.url }.coerceAtLeast(0)
+                            PillBtn("◀ السابقة", false) {
+                                val prev = if (curIdx - 1 < 0) filtered.lastIndex else curIdx - 1
+                                previewChannel = filtered[prev]
+                            }
+                            PillBtn("التالية ▶", false) {
+                                val next = (curIdx + 1) % filtered.size
+                                previewChannel = filtered[next]
+                            }
+                        }
+                        PillBtn("تصغير الشاشة", true) { isExpanded = false }
+                    }
                 }
             }
         }
