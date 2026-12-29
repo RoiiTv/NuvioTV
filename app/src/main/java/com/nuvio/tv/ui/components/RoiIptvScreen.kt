@@ -171,7 +171,9 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                 previewPlaying = false
                 previewLoading = false
                 previewErr = true
-                previewErrMsg = error.errorCodeName
+val httpCode = (error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode
+previewErrMsg = if (httpCode != null) "HTTP $httpCode" else error.errorCodeName
+
             }
         }
         previewPlayer?.addListener(listener)
