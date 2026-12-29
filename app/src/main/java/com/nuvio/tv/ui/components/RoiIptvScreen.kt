@@ -786,8 +786,8 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                         }
                     }
 
-                    // Column 3: Preview & Controls
-                    val pCh = previewChannel
+                    // Column 3: Preview & Controls (locked on playingChannel while browsing other channels)
+                    val pCh = playingChannel ?: previewChannel
                     Column(
                         Modifier
                             .width(340.dp)
@@ -841,16 +841,11 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                                         Modifier.fillMaxSize().background(Color(0xFF0A0812).copy(0.88f)),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        if (pCh != null && !pCh.logo.isNullOrBlank()) {
-                                            AsyncImage(
-                                                model = pCh.logo,
-                                                contentDescription = pCh.name,
-                                                contentScale = ContentScale.Fit,
-                                                modifier = Modifier.fillMaxSize().padding(18.dp)
-                                            )
+                                        if (pCh != null) {
+                                            RoiChannelLogo(ch = pCh, modifier = Modifier.fillMaxSize().padding(18.dp), isLarge = true)
                                         } else {
                                             Text(
-                                                text = pCh?.name?.take(3)?.uppercase() ?: "TV",
+                                                text = "TV",
                                                 color = Ring,
                                                 fontSize = 34.sp,
                                                 fontWeight = FontWeight.Bold
@@ -1031,7 +1026,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            if (activeCh != null && !activeCh.logo.isNullOrBlank()) {
+                            if (activeCh != null && (isBeinChannel(activeCh) || !activeCh.logo.isNullOrBlank())) {
                                 Box(
                                     Modifier
                                         .size(46.dp)
@@ -1040,12 +1035,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                                         .border(1.dp, Ring.copy(0.35f), RoundedCornerShape(10.dp)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    AsyncImage(
-                                        model = activeCh.logo,
-                                        contentDescription = activeCh.name,
-                                        contentScale = ContentScale.Fit,
-                                        modifier = Modifier.fillMaxSize().padding(5.dp)
-                                    )
+                                    RoiChannelLogo(ch = activeCh, modifier = Modifier.fillMaxSize().padding(3.dp), isLarge = false)
                                 }
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -1236,6 +1226,67 @@ private fun SetupPanel(
     }
 }
 
+private fun isBeinChannel(ch: RoiIptvChannel): Boolean {
+    val text = normalizeSearch("${ch.name} ${ch.group}")
+    return text.contains("bein") || text.contains("be in") || text.contains("بي ان") || text.contains("بين سبورت")
+}
+
+@Composable
+private fun RoiChannelLogo(ch: RoiIptvChannel, modifier: Modifier = Modifier, isLarge: Boolean = false) {
+    if (isBeinChannel(ch)) {
+        Box(
+            modifier = modifier
+                .clip(RoundedCornerShape(if (isLarge) 16.dp else 6.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF4B2575), Violet, Color(0xFF2B144A))))
+                .border(
+                    width = if (isLarge) 2.dp else 1.dp,
+                    color = Ring.copy(0.85f),
+                    shape = RoundedCornerShape(if (isLarge) 16.dp else 6.dp)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (isLarge) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(Lav)
+                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                        ) {
+                            Text("Roi", color = Color(0xFF5D3494), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                        Text("×", color = Lav.copy(0.85f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text("beIN", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                    Text("SPORTS", color = Lav.copy(0.9f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp)
+                }
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Text("Roi", color = Lav, fontSize = 7.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                    Text("beIN", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                }
+            }
+        }
+    } else if (!ch.logo.isNullOrBlank()) {
+        AsyncImage(
+            model = ch.logo,
+            contentDescription = ch.name,
+            contentScale = ContentScale.Fit,
+            modifier = modifier
+        )
+    } else {
+        Box(modifier, contentAlignment = Alignment.Center) {
+            Text(
+                text = ch.name.take(if (isLarge) 3 else 2).uppercase(),
+                color = Ring,
+                fontSize = if (isLarge) 34.sp else 10.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun CatRow(title: String, count: Int, active: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
@@ -1327,11 +1378,7 @@ private fun ChannelListRow(
                     .background(Color(0xFF0E0B18)),
                 contentAlignment = Alignment.Center
             ) {
-                if (!ch.logo.isNullOrBlank()) {
-                    AsyncImage(ch.logo, ch.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(3.dp))
-                } else {
-                    Text(ch.name.take(2).uppercase(), color = Ring, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
+                RoiChannelLogo(ch = ch, modifier = Modifier.fillMaxSize().padding(2.dp), isLarge = false)
             }
             Text(
                 text = ch.name,
