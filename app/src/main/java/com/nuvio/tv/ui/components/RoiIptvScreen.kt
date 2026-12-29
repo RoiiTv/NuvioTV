@@ -82,6 +82,7 @@ private const val PORTAL = "https://d7oomqqwweerrrr-sudo.github.io/NuvioTV/iptv.
 private const val CAT_ALL = "__ALL__"
 private const val CAT_FAVS = "__FAVS__"
 private const val CAT_RECENTS = "__RECENTS__"
+private const val ROI_ADDON_STREAM_PREFIX = "roi-stream:"
 
 private fun sbUrl(): String {
     val r = BuildConfig.SUPABASE_URL.trim().trimEnd('/')
@@ -137,7 +138,23 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
         val nextRecent = listOf(ch.url) + recentUrls.filter { it != ch.url }
         recentUrls = nextRecent.take(40)
         saveSet(prefs, K_RECENTS, recentUrls)
-        onPlayChannel(applyFmt(ch.url, streamFmt), ch.name, ch.logo)
+        if (ch.url.startsWith(ROI_ADDON_STREAM_PREFIX, ignoreCase = true)) {
+            val streamEndpoint = ch.url.substring(ROI_ADDON_STREAM_PREFIX.length).trim()
+            loading = true; err = null
+            scope.launch {
+                val resolved = withContext(Dispatchers.IO) {
+                    runCatching { resolveAddonStreamUrl(streamEndpoint, streamFmt) }
+                }
+                loading = false
+                resolved.onSuccess { streamUrl ->
+                    onPlayChannel(streamUrl, ch.name, ch.logo)
+                }.onFailure { e ->
+                    err = e.message ?: "تعذّر تشغيل القناة."
+                }
+            }
+        } else {
+            onPlayChannel(applyFmt(ch.url, streamFmt), ch.name, ch.logo)
+        }
     }
 
     fun load(url: String) {
@@ -150,7 +167,10 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                     val (cleanUrl, selectedCats) = extractRoiCats(u)
                     val xt = parseXtreamParams(cleanUrl)
                     val fmt = xt?.fourth ?: streamFmt
-                    val (list, cacheRaw) = if (xt != null) {
+                    val (list, cacheRaw) = if (isManifestUrl(cleanUrl)) {
+                        val addonList = fetchAddonTvChannels(cleanUrl) ?: error("الإضافة لا تحتوي قنوات بث مباشر (tv).")
+                        addonList to toM3uCache(addonList)
+                    } else if (xt != null) {
                         val apiRes = runCatching { fetchXtreamApi(xt.host, xt.user, xt.pass, fmt, selectedCats) }
                         val apiList = apiRes.getOrNull()
                         if (!apiList.isNullOrEmpty()) {
@@ -227,7 +247,24 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                 val isAddon = pTrim.startsWith("roi-addon:", ignoreCase = true) ||
                     pTrim.substringBefore("?").trimEnd('/').endsWith("/manifest.json", ignoreCase = true)
                 if (isAddon) {
-                    val addonUrl = pTrim.removePrefix("roi-addon:").removePrefix("ROI-ADDON:").trim()
+                    val rawAddon = pTrim.removePrefix("roi-addon:").removePrefix("ROI-ADDON:").trim()
+                    val addonUrl = if (isManifestUrl(rawAddon)) rawAddon else rawAddon.trimEnd('/') + "/manifest.json"
+                    qrStatus = "جاري فحص الإضافة..."
+                    val tvChannels = withContext(Dispatchers.IO) {
+                        runCatching { fetchAddonTvChannels(addonUrl) }.getOrNull()
+                    }
+                    if (!tvChannels.isNullOrEmpty()) {
+                        val cacheRaw = toM3uCache(tvChannels)
+                        prefs.edit().putString(K_URL, addonUrl).putString(K_CACHE, cacheRaw.take(400_000)).apply()
+                        savedUrl = addonUrl
+                        channels = tvChannels
+                        selectedCat = CAT_ALL
+                        previewChannel = tvChannels.firstOrNull()
+                        showSetup = false
+                        qrErr = null
+                        qrStatus = "تمت إضافة القنوات في صفحة البث المباشر بنجاح! ✅"
+                        return@LaunchedEffect
+                    }
                     val added = runCatching { addonEntry?.addonPreferences()?.addAddon(addonUrl) ?: false }.getOrDefault(false)
                     qrErr = null
                     qrStatus = if (added) "تم تفعيل الإضافة وإضافتها للتطبيق بنجاح! ✅" else "الإضافة مفعّلة مسبقاً أو تعذّرت إضافتها."
@@ -829,7 +866,7 @@ private fun parseM3u(raw: String): List<RoiIptvChannel> {
             logo = LogoRe.find(line)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
             grp = GroupRe.find(line)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() } ?: "عام"
         } else if (!line.startsWith("#")) {
-            if (line.startsWith("http://", true) || line.startsWith("https://", true)) out.add(RoiIptvChannel(name.ifBlank { "قناة ${out.size + 1}" }, line, logo, grp))
+            if (line.startsWith("http://", true) || line.startsWith("https://", true) || line.startsWith(ROI_ADDON_STREAM_PREFIX, true)) out.add(RoiIptvChannel(name.ifBlank { "قناة ${out.size + 1}" }, line, logo, grp))
             name = ""; logo = null; grp = "عام"
         }
     }
@@ -920,4 +957,58 @@ private fun toM3uCache(list: List<RoiIptvChannel>): String = buildString {
         val gp = ch.group.replace("\"", "")
         append("#EXTINF:-1 tvg-logo=\"$lg\" group-title=\"$gp\",${ch.name}\n${ch.url}\n")
     }
+}
+
+private fun isManifestUrl(url: String): Boolean =
+    url.substringBefore("?").trimEnd('/').endsWith("/manifest.json", ignoreCase = true)
+
+private fun fetchAddonTvChannels(manifestUrl: String): List<RoiIptvChannel>? {
+    val cleanManifest = manifestUrl.trim()
+    val rawManifest = fetchText(cleanManifest)
+    val manifest = JSONObject(rawManifest)
+    val catalogs = manifest.optJSONArray("catalogs") ?: return null
+    val base = cleanManifest.substringBefore("?").trimEnd('/').removeSuffix("/manifest.json")
+    val out = mutableListOf<RoiIptvChannel>()
+    var foundTvCatalog = false
+    for (i in 0 until catalogs.length()) {
+        val cat = catalogs.optJSONObject(i) ?: continue
+        val type = cat.optString("type").trim()
+        if (!type.equals("tv", ignoreCase = true)) continue
+        val catId = cat.optString("id").trim()
+        if (catId.isBlank()) continue
+        foundTvCatalog = true
+        val catName = cat.optString("name").trim().ifBlank { "عام" }
+        val encodedCat = URLEncoder.encode(catId, "UTF-8").replace("+", "%20")
+        val catRaw = runCatching { fetchText("$base/catalog/tv/$encodedCat.json") }.getOrNull() ?: continue
+        val metas = JSONObject(catRaw).optJSONArray("metas") ?: continue
+        for (j in 0 until metas.length()) {
+            val m = metas.optJSONObject(j) ?: continue
+            val id = m.optString("id").trim()
+            if (id.isBlank()) continue
+            val name = m.optString("name").trim().ifBlank { "قناة ${out.size + 1}" }
+            val logo = m.optString("poster").trim().takeIf { it.startsWith("http") }
+            val genres = m.optJSONArray("genres")
+            val grp = (0 until (genres?.length() ?: 0))
+                .firstNotNullOfOrNull { idx -> genres?.optString(idx)?.trim()?.takeIf { it.isNotBlank() } }
+                ?: catName
+            val encodedId = URLEncoder.encode(id, "UTF-8").replace("+", "%20")
+            val streamEndpoint = "$ROI_ADDON_STREAM_PREFIX$base/stream/tv/$encodedId.json"
+            out.add(RoiIptvChannel(name, streamEndpoint, logo, grp))
+        }
+    }
+    return if (foundTvCatalog) out else null
+}
+
+private fun resolveAddonStreamUrl(streamEndpoint: String, preferredFmt: String): String {
+    val raw = fetchText(streamEndpoint)
+    val streams = JSONObject(raw).optJSONArray("streams") ?: error("لا يوجد رابط بث لهذه القناة.")
+    val urls = mutableListOf<String>()
+    for (i in 0 until streams.length()) {
+        val s = streams.optJSONObject(i) ?: continue
+        val u = s.optString("url").trim()
+        if (u.startsWith("http://", true) || u.startsWith("https://", true)) urls.add(u)
+    }
+    if (urls.isEmpty()) error("لا يوجد رابط بث متاح لهذه القناة.")
+    val match = urls.firstOrNull { it.substringBefore("?").endsWith(".$preferredFmt", ignoreCase = true) }
+    return match ?: urls.first()
 }
