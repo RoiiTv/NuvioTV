@@ -3,8 +3,11 @@ package com.nuvio.tv.ui.components
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,7 +20,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -148,8 +156,28 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
     var previewErr by remember { mutableStateOf(false) }
     var previewErrMsg by remember { mutableStateOf<String?>(null) }
     var isExpanded by remember { mutableStateOf(false) }
+    var hudVisible by remember { mutableStateOf(true) }
+    var hudNonce by remember { mutableIntStateOf(0) }
     var previewInfo by remember { mutableStateOf("") }
     var previewStreamUrl by remember { mutableStateOf<String?>(null) }
+    val cacheFile = remember(ctx) { java.io.File(ctx.filesDir, "roi_iptv_cache.m3u") }
+    val expandFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(isExpanded, hudNonce) {
+        if (isExpanded) {
+            hudVisible = true
+            delay(4_500)
+            hudVisible = false
+        } else {
+            hudVisible = true
+        }
+    }
+
+    LaunchedEffect(isExpanded) {
+        if (isExpanded) {
+            runCatching { expandFocusRequester.requestFocus() }
+        }
+    }
 
     DisposableEffect(previewPlayer) {
         val listener = object : Player.Listener {
@@ -258,32 +286,11 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
         val nextRecent = listOf(ch.url) + recentUrls.filter { it != ch.url }
         recentUrls = nextRecent.take(40)
         saveSet(prefs, K_RECENTS, recentUrls)
-        val cachedUrl = if (previewChannel?.url == ch.url) previewStreamUrl else null
-        isExpanded = false
-        previewPlayer?.stop()
-        previewPlayer?.clearMediaItems()
-        previewPlaying = false
-        if (!cachedUrl.isNullOrBlank()) {
-            onPlayChannel(cachedUrl, ch.name, ch.logo)
-            return
-        }
-        if (ch.url.startsWith(ROI_ADDON_STREAM_PREFIX, ignoreCase = true)) {
-            val streamEndpoint = ch.url.substring(ROI_ADDON_STREAM_PREFIX.length).trim()
-            loading = true; err = null
-            scope.launch {
-                val resolved = withContext(Dispatchers.IO) {
-                    runCatching { resolveAddonStreamUrl(streamEndpoint, streamFmt) }
-                }
-                loading = false
-                resolved.onSuccess { streamUrl ->
-                    onPlayChannel(streamUrl, ch.name, ch.logo)
-                }.onFailure { e ->
-                    err = e.message ?: "تعذّر تشغيل القناة."
-                }
-            }
-        } else {
-            onPlayChannel(applyFmt(ch.url, streamFmt), ch.name, ch.logo)
-        }
+        // Expand seamlessly using the exact same live ExoPlayer instance (no restart, no Home/Settings flash)
+        previewChannel = ch
+        hudVisible = true
+        hudNonce++
+        isExpanded = true
     }
 
     fun load(url: String) {
@@ -321,7 +328,8 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                         parsed to toM3uCache(parsed)
                     }
                     if (list.isEmpty()) error("القائمة فارغة أو الرابط غير صالح.")
-                    prefs.edit().putString(K_URL, u).putString(K_CACHE, cacheRaw.take(400_000)).apply()
+                    runCatching { cacheFile.writeText(cacheRaw) }
+                    prefs.edit().putString(K_URL, u).remove(K_CACHE).apply()
                     list
                 }
             }
@@ -345,8 +353,14 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
     }
 
     LaunchedEffect(Unit) {
-        prefs.getString(K_CACHE, null)?.takeIf { it.isNotBlank() }?.let { cached ->
-            val p = withContext(Dispatchers.Default) { parseM3u(cached) }
+        val cached = withContext(Dispatchers.IO) {
+            runCatching {
+                if (cacheFile.exists() && cacheFile.length() > 0L) cacheFile.readText()
+                else prefs.getString(K_CACHE, null)
+            }.getOrNull()
+        }
+        cached?.takeIf { it.isNotBlank() }?.let { raw ->
+            val p = withContext(Dispatchers.Default) { parseM3u(raw) }
             if (p.isNotEmpty()) {
                 channels = p
                 previewChannel = p.firstOrNull()
@@ -384,7 +398,8 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                     }
                     if (!tvChannels.isNullOrEmpty()) {
                         val cacheRaw = toM3uCache(tvChannels)
-                        prefs.edit().putString(K_URL, addonUrl).putString(K_CACHE, cacheRaw.take(400_000)).apply()
+                        withContext(Dispatchers.IO) { runCatching { cacheFile.writeText(cacheRaw) } }
+                        prefs.edit().putString(K_URL, addonUrl).remove(K_CACHE).apply()
                         savedUrl = addonUrl
                         channels = tvChannels
                         selectedCat = CAT_ALL
@@ -410,7 +425,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
     BackHandler { when { isExpanded -> isExpanded = false; showSetup && channels.isNotEmpty() -> showSetup = false; else -> onClose() } }
 
     val groupCounts = remember(channels) {
-        channels.groupingBy { it.group.ifBlank { "عام" } }.eachCount().entries.sortedBy { it.key }
+        channels.groupingBy { it.group.ifBlank { "عام" } }.eachCount().entries.toList()
     }
     val recentCount = remember(channels, recentUrls) {
         val set = recentUrls.toSet()
@@ -490,6 +505,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                     loading = loading,
                     onRefresh = { qrNonce++ },
                     onClear = if (savedUrl.isNotBlank()) ({
+                        runCatching { cacheFile.delete() }
                         prefs.edit().clear().apply()
                         savedUrl = ""
                         channels = emptyList()
@@ -517,7 +533,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                     // Column 1: Categories
                     Column(
                         Modifier
-                            .width(235.dp)
+                            .width(220.dp)
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(14.dp))
                             .background(PanelBg)
@@ -581,7 +597,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                     val pCh = previewChannel
                     Column(
                         Modifier
-                            .width(290.dp)
+                            .width(340.dp)
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(14.dp))
                             .background(PanelBg)
@@ -593,7 +609,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                             Box(
                                 Modifier
                                     .fillMaxWidth()
-                                    .height(175.dp)
+                                    .height(220.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(Color(0xFF0A0812))
                                     .border(1.dp, BorderSub, RoundedCornerShape(12.dp)),
@@ -657,17 +673,6 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                                             }
                                         }
                                     }
-                                } else {
-                                    Box(
-                                        Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(8.dp)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(Color(0xCCDC2626))
-                                            .padding(horizontal = 7.dp, vertical = 2.dp)
-                                    ) {
-                                        Text("● مباشر", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                    }
                                 }
                             }
                             if (pCh != null) {
@@ -711,7 +716,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
 
                         if (pCh != null) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PillBtn("▶ تشغيل (المشغّل الكامل)", true, Modifier.fillMaxWidth()) { play(pCh) }
+                                PillBtn("⛶ تكبير الشاشة", true, Modifier.fillMaxWidth()) { play(pCh) }
                                 val isFav = favUrls.contains(pCh.url)
                                 PillBtn(
                                     if (isFav) "★ إزالة من المفضلة" else "☆ إضافة إلى المفضلة",
@@ -726,10 +731,31 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
         }
 
         if (isExpanded && previewPlayer != null) {
+            val activeCh = previewChannel
+            val curIdx = filtered.indexOfFirst { it.url == activeCh?.url }.coerceAtLeast(0)
+            val isFavActive = activeCh != null && favUrls.contains(activeCh.url)
+            val metaParts = listOf(
+                previewInfo,
+                if (streamFmt == "m3u8") "HLS" else "TS"
+            ).filter { it.isNotBlank() }.joinToString(" · ")
+
             Box(
                 Modifier
                     .fillMaxSize()
                     .background(Color.Black)
+                    .focusRequester(expandFocusRequester)
+                    .focusable()
+                    .onPreviewKeyEvent { ev ->
+                        if (ev.type == KeyEventType.KeyDown) {
+                            hudVisible = true
+                            hudNonce++
+                        }
+                        false
+                    }
+                    .clickable {
+                        hudVisible = !hudVisible
+                        if (hudVisible) hudNonce++
+                    }
             ) {
                 AndroidView(
                     factory = { viewCtx ->
@@ -749,78 +775,161 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                     },
                     modifier = Modifier.fillMaxSize()
                 )
+
                 if (!previewPlaying) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = when {
-                                previewErr -> "تعذّر تشغيل القناة: ${previewErrMsg ?: "خطأ في البث"}"
-                                previewLoading -> "جاري تحميل البث..."
-                                else -> "جاري تجهيز القناة..."
-                            },
-                            color = if (previewErr) Color(0xFFFF6E6E) else Lav,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = when {
+                                    previewErr -> "تعذّر تشغيل القناة: ${previewErrMsg ?: "خطأ في البث"}"
+                                    previewLoading -> "جاري تحميل البث..."
+                                    else -> "جاري تجهيز القناة..."
+                                },
+                                color = if (previewErr) Color(0xFFFF6E6E) else Lav,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
                     }
                 }
-                Row(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC0A0812))))
-                        .padding(horizontal = 28.dp, vertical = 18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+
+                // NuvioTV-style top gradient bar
+                AnimatedVisibility(
+                    visible = hudVisible,
+                    enter = fadeIn(tween(180)),
+                    exit = fadeOut(tween(240)),
+                    modifier = Modifier.align(Alignment.TopCenter)
                 ) {
                     Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(Color(0xD90A0812), Color.Transparent)))
+                            .padding(horizontal = 32.dp, vertical = 22.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xCCDC2626))
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Text("● مباشر", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = previewChannel?.name.orEmpty(),
-                                color = Color.White,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            val metaLabel = listOf(
-                                previewInfo,
-                                if (streamFmt == "m3u8") "HLS" else "TS"
-                            ).filter { it.isNotBlank() }.joinToString(" · ")
-                            if (metaLabel.isNotBlank()) {
-                                Text(
-                                    text = metaLabel,
-                                    color = Lav.copy(0.85f),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1
-                                )
+                            if (activeCh != null && !activeCh.logo.isNullOrBlank()) {
+                                Box(
+                                    Modifier
+                                        .size(46.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0xAA161224))
+                                        .border(1.dp, Ring.copy(0.35f), RoundedCornerShape(10.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    AsyncImage(
+                                        model = activeCh.logo,
+                                        contentDescription = activeCh.name,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.fillMaxSize().padding(5.dp)
+                                    )
+                                }
                             }
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = activeCh?.name.orEmpty(),
+                                        color = Color.White,
+                                        fontSize = 22.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+
+                                }
+                                val subLine = listOfNotNull(
+                                    activeCh?.group?.takeIf { it.isNotBlank() },
+                                    metaParts.takeIf { it.isNotBlank() }
+                                ).joinToString(" · ")
+                                if (subLine.isNotBlank()) {
+                                    Text(
+                                        text = subLine,
+                                        color = Lav.copy(0.85f),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        PillBtn(
+                            label = if (streamFmt == "m3u8") "HLS" else "TS",
+                            active = true
+                        ) {
+                            val next = if (streamFmt == "m3u8") "ts" else "m3u8"
+                            streamFmt = next
+                            prefs.edit().putString(K_FMT, next).apply()
+                            hudNonce++
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (filtered.size > 1) {
-                            val curIdx = filtered.indexOfFirst { it.url == previewChannel?.url }.coerceAtLeast(0)
-                            PillBtn("◀ السابقة", false) {
-                                val prev = if (curIdx - 1 < 0) filtered.lastIndex else curIdx - 1
-                                previewChannel = filtered[prev]
+                }
+
+                // NuvioTV-style bottom gradient controls bar
+                AnimatedVisibility(
+                    visible = hudVisible,
+                    enter = fadeIn(tween(180)),
+                    exit = fadeOut(tween(240)),
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                ) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE60A0812))))
+                            .padding(horizontal = 32.dp, vertical = 22.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (filtered.size > 1) {
+                                PillBtn("◀ السابقة", false) {
+                                    val prev = if (curIdx - 1 < 0) filtered.lastIndex else curIdx - 1
+                                    previewChannel = filtered[prev]
+                                    hudNonce++
+                                }
+                                PillBtn("التالية ▶", false) {
+                                    val next = (curIdx + 1) % filtered.size
+                                    previewChannel = filtered[next]
+                                    hudNonce++
+                                }
                             }
-                            PillBtn("التالية ▶", false) {
-                                val next = (curIdx + 1) % filtered.size
-                                previewChannel = filtered[next]
+                            if (activeCh != null) {
+                                PillBtn(if (isFavActive) "★ بالمفضلة" else "☆ مفضلة", isFavActive) {
+                                    toggleFav(activeCh)
+                                    hudNonce++
+                                }
                             }
                         }
-                        PillBtn("تصغير الشاشة", true) { isExpanded = false }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (filtered.isNotEmpty()) {
+                                Text(
+                                    text = "${curIdx + 1} / ${filtered.size}",
+                                    color = Muted,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(end = 6.dp)
+                                )
+                            }
+                            PillBtn("تصغير الشاشة", true) { isExpanded = false }
+                        }
                     }
                 }
             }
