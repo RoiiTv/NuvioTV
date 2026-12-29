@@ -23,9 +23,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.*
@@ -175,21 +178,33 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
     var audioTrackLabels by remember { mutableStateOf<List<String>>(emptyList()) }
     var selectedAudioIdx by remember { mutableIntStateOf(0) }
     val cacheFile = remember(ctx) { java.io.File(ctx.filesDir, "roi_iptv_cache.m3u") }
+    val entryFocusRequester = remember { FocusRequester() }
     val expandFocusRequester = remember { FocusRequester() }
+    val fullscreenRootFocus = remember { FocusRequester() }
 
     LaunchedEffect(isExpanded, hudNonce) {
         if (isExpanded) {
             hudVisible = true
-            delay(4_500)
+            delay(6_000)
             hudVisible = false
         } else {
             hudVisible = true
         }
     }
 
-    LaunchedEffect(isExpanded) {
+    LaunchedEffect(isExpanded, hudVisible, showSetup) {
         if (isExpanded) {
-            runCatching { expandFocusRequester.requestFocus() }
+            repeat(3) {
+                delay(40)
+                val ok = runCatching {
+                    if (hudVisible) expandFocusRequester.requestFocus()
+                    else fullscreenRootFocus.requestFocus()
+                }.isSuccess
+                if (ok) return@LaunchedEffect
+            }
+        } else if (!showSetup) {
+            delay(60)
+            runCatching { entryFocusRequester.requestFocus() }
         }
     }
 
@@ -268,11 +283,16 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
         previewPlayer?.addListener(listener)
         onDispose {
             previewPlayer?.removeListener(listener)
-            previewPlayer?.release()
+            runCatching {
+                previewPlayer?.stop()
+                previewPlayer?.clearMediaItems()
+                previewPlayer?.clearVideoSurface()
+            }
+            runCatching { previewPlayer?.release() }
         }
     }
 
-    LaunchedEffect(previewChannel, showSetup, streamFmt) {
+    LaunchedEffect(previewChannel?.url, showSetup, streamFmt) {
         val player = previewPlayer ?: return@LaunchedEffect
         val target = previewChannel
         if (showSetup || target == null) {
@@ -283,6 +303,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
             previewErr = false
             return@LaunchedEffect
         }
+        delay(1200)
         previewPlaying = false
         previewErr = false
         previewErrMsg = null
@@ -294,7 +315,6 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
         previewLoading = true
         player.stop()
         player.clearMediaItems()
-        delay(800)
         val urlRes = withContext(Dispatchers.IO) {
             runCatching {
                 if (target.url.startsWith(ROI_ADDON_STREAM_PREFIX, ignoreCase = true)) {
@@ -330,11 +350,15 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
     }
 
     fun play(ch: RoiIptvChannel) {
-        val nextRecent = listOf(ch.url) + recentUrls.filter { it != ch.url }
-        recentUrls = nextRecent.take(40)
-        saveSet(prefs, K_RECENTS, recentUrls)
+        if (recentUrls.firstOrNull() != ch.url) {
+            val nextRecent = listOf(ch.url) + recentUrls.filter { it != ch.url }
+            recentUrls = nextRecent.take(40)
+            saveSet(prefs, K_RECENTS, recentUrls)
+        }
         // Expand seamlessly using the exact same live ExoPlayer instance (no restart, no Home/Settings flash)
-        previewChannel = ch
+        if (previewChannel?.url != ch.url) {
+            previewChannel = ch
+        }
         hudVisible = true
         hudNonce++
         isExpanded = true
@@ -469,7 +493,16 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
         qrStatus = "انتهت صلاحية الرمز، اضغط تجديد الباركود."
     }
 
-    BackHandler { when { isExpanded -> isExpanded = false; showSetup && channels.isNotEmpty() -> showSetup = false; else -> onClose() } }
+    fun safeClose() {
+        runCatching {
+            previewPlayer?.stop()
+            previewPlayer?.clearMediaItems()
+            previewPlayer?.clearVideoSurface()
+        }
+        onClose()
+    }
+
+    BackHandler { when { isExpanded -> isExpanded = false; showSetup && channels.isNotEmpty() -> showSetup = false; else -> safeClose() } }
 
     val groupCounts: List<Pair<String, Int>> by produceState(initialValue = emptyList(), channels) {
         value = withContext(Dispatchers.Default) {
@@ -482,16 +515,18 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
             channels.count { set.contains(it.url) }
         }
     }
-    val filtered by produceState(initialValue = emptyList<RoiIptvChannel>(), channels, selectedCat, query, favUrls, recentUrls) {
+    val recentKey = if (selectedCat == CAT_RECENTS) recentUrls else emptyList()
+    val favKey = if (selectedCat == CAT_FAVS) favUrls else emptySet()
+    val filtered by produceState(initialValue = emptyList<RoiIptvChannel>(), channels, selectedCat, query, favKey, recentKey) {
         val q = query.trim().lowercase()
         if (q.isNotEmpty()) delay(150)
         value = withContext(Dispatchers.Default) {
             val base = when (selectedCat) {
                 CAT_ALL -> channels
-                CAT_FAVS -> channels.filter { favUrls.contains(it.url) }
+                CAT_FAVS -> channels.filter { favKey.contains(it.url) }
                 CAT_RECENTS -> {
                     val map = channels.associateBy { it.url }
-                    recentUrls.mapNotNull { map[it] }
+                    recentKey.mapNotNull { map[it] }
                 }
                 else -> channels.filter { it.group.ifBlank { "عام" } == selectedCat }
             }
@@ -510,7 +545,12 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(BgTop, BgBot)))
     ) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .focusProperties { canFocus = !isExpanded }
+                .padding(horizontal = 24.dp, vertical = 16.dp)
+        ) {
             // Top Header Bar
             Row(
                 Modifier.fillMaxWidth(),
@@ -544,7 +584,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                     PillBtn(if (showSetup && channels.isNotEmpty()) "إلغاء" else "تغيير القائمة (QR)", showSetup) {
                         showSetup = !(showSetup && channels.isNotEmpty())
                     }
-                    PillBtn("رجوع", false, onClick = onClose)
+                    PillBtn("رجوع", false, onClick = ::safeClose)
                 }
             }
 
@@ -596,7 +636,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                     ) {
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             item {
-                                CatRow("الكل", channels.size, selectedCat == CAT_ALL) { selectedCat = CAT_ALL }
+                                CatRow("الكل", channels.size, selectedCat == CAT_ALL, Modifier.focusRequester(entryFocusRequester)) { selectedCat = CAT_ALL }
                             }
                             item {
                                 CatRow("المفضلة ★", favUrls.size, selectedCat == CAT_FAVS) { selectedCat = CAT_FAVS }
@@ -639,7 +679,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                                         ch = ch,
                                         isSelected = previewChannel?.url == ch.url,
                                         isFav = favUrls.contains(ch.url),
-                                        onFocus = { previewChannel = ch },
+                                        onFocus = { if (previewChannel?.url != ch.url) previewChannel = ch },
                                         onClick = { play(ch) }
                                     )
                                 }
@@ -787,7 +827,9 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
 
         if (isExpanded && previewPlayer != null) {
             val activeCh = previewChannel
-            val curIdx = filtered.indexOfFirst { it.url == activeCh?.url }.coerceAtLeast(0)
+            val curIdx = remember(filtered, activeCh?.url) {
+                filtered.indexOfFirst { it.url == activeCh?.url }.coerceAtLeast(0)
+            }
             val isFavActive = activeCh != null && favUrls.contains(activeCh.url)
             val metaParts = listOf(
                 previewInfo,
@@ -798,18 +840,20 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                 Modifier
                     .fillMaxSize()
                     .background(Color.Black)
-                    .focusRequester(expandFocusRequester)
+                    .focusRequester(fullscreenRootFocus)
                     .focusable()
                     .onPreviewKeyEvent { ev ->
                         if (ev.type == KeyEventType.KeyDown) {
-                            hudVisible = true
+                            val k = ev.key
+                            if (k == Key.Back || k == Key.Escape) return@onPreviewKeyEvent false
+                            if (!hudVisible) {
+                                hudVisible = true
+                                hudNonce++
+                                return@onPreviewKeyEvent true
+                            }
                             hudNonce++
                         }
                         false
-                    }
-                    .clickable {
-                        hudVisible = !hudVisible
-                        if (hudVisible) hudNonce++
                     }
             ) {
                 AndroidView(
@@ -817,7 +861,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                         PlayerView(viewCtx).apply {
                             useController = false
                             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                            setShutterBackgroundColor(android.graphics.Color.BLACK)
+                            setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
                             keepScreenOn = true
                             player = previewPlayer
                         }
@@ -851,15 +895,11 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                     }
                 }
 
-                // NuvioTV-style top gradient bar
-                AnimatedVisibility(
-                    visible = hudVisible,
-                    enter = fadeIn(tween(180)),
-                    exit = fadeOut(tween(240)),
-                    modifier = Modifier.align(Alignment.TopCenter)
-                ) {
+                // NuvioTV-style top gradient bar (instant toggle, zero SurfaceView flicker)
+                if (hudVisible) {
                     Row(
                         Modifier
+                            .align(Alignment.TopCenter)
                             .fillMaxWidth()
                             .background(Brush.verticalGradient(listOf(Color(0xD90A0812), Color.Transparent)))
                             .padding(horizontal = 32.dp, vertical = 22.dp),
@@ -919,27 +959,14 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                             }
                         }
 
-                        PillBtn(
-                            label = if (streamFmt == "m3u8") "HLS" else "TS",
-                            active = true
-                        ) {
-                            val next = if (streamFmt == "m3u8") "ts" else "m3u8"
-                            streamFmt = next
-                            prefs.edit().putString(K_FMT, next).apply()
-                            hudNonce++
-                        }
                     }
                 }
 
-                // NuvioTV-style bottom gradient controls bar
-                AnimatedVisibility(
-                    visible = hudVisible,
-                    enter = fadeIn(tween(180)),
-                    exit = fadeOut(tween(240)),
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                ) {
+                // NuvioTV-style bottom gradient controls bar (single row: Left/Right navigates everything)
+                if (hudVisible) {
                     Row(
                         Modifier
+                            .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE60A0812))))
                             .padding(horizontal = 32.dp, vertical = 22.dp),
@@ -1004,7 +1031,16 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                                     modifier = Modifier.padding(end = 6.dp)
                                 )
                             }
-                            PillBtn("تصغير الشاشة", true) { isExpanded = false }
+                            PillBtn(
+                                label = if (streamFmt == "m3u8") "HLS" else "TS",
+                                active = false
+                            ) {
+                                val next = if (streamFmt == "m3u8") "ts" else "m3u8"
+                                streamFmt = next
+                                prefs.edit().putString(K_FMT, next).apply()
+                                hudNonce++
+                            }
+                            PillBtn("تصغير الشاشة", true, Modifier.focusRequester(expandFocusRequester)) { isExpanded = false }
                         }
                     }
                 }
@@ -1080,7 +1116,7 @@ private fun SetupPanel(
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun CatRow(title: String, count: Int, active: Boolean, onClick: () -> Unit) {
+private fun CatRow(title: String, count: Int, active: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val sh = RoundedCornerShape(9.dp)
     Surface(
         onClick = onClick,
@@ -1096,7 +1132,7 @@ private fun CatRow(title: String, count: Int, active: Boolean, onClick: () -> Un
             focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = sh)
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
