@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -183,6 +184,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
     val entryFocusRequester = remember { FocusRequester() }
     val expandFocusRequester = remember { FocusRequester() }
     val fullscreenRootFocus = remember { FocusRequester() }
+    val channelsListState = rememberLazyListState()
 
     LaunchedEffect(isExpanded, hudNonce) {
         if (isExpanded) {
@@ -520,7 +522,8 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
     val recentKey = if (selectedCat == CAT_RECENTS) recentUrls else emptyList()
     val favKey = if (selectedCat == CAT_FAVS) favUrls else emptySet()
     val filtered by produceState(initialValue = emptyList<RoiIptvChannel>(), channels, selectedCat, query, favKey, recentKey) {
-        val q = query.trim().lowercase()
+        val q = normalizeSearch(query)
+        val tokens = if (q.isEmpty()) emptyList() else q.split(' ').filter { it.isNotBlank() }
         if (q.isNotEmpty()) delay(150)
         value = withContext(Dispatchers.Default) {
             val base = when (selectedCat) {
@@ -532,8 +535,27 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                 }
                 else -> channels.filter { it.group.ifBlank { "عام" } == selectedCat }
             }
-            if (q.isEmpty()) base else base.filter { it.name.lowercase().contains(q) || it.group.lowercase().contains(q) }
+            if (tokens.isEmpty()) {
+                base
+            } else {
+                val exactPrefix = mutableListOf<RoiIptvChannel>()
+                val nameContainsPhrase = mutableListOf<RoiIptvChannel>()
+                val nameContainsAllTokens = mutableListOf<RoiIptvChannel>()
+                for (ch in base) {
+                    val nName = normalizeSearch(ch.name)
+                    when {
+                        nName.startsWith(q) -> exactPrefix.add(ch)
+                        nName.contains(q) -> nameContainsPhrase.add(ch)
+                        tokens.size > 1 && tokens.all { nName.contains(it) } -> nameContainsAllTokens.add(ch)
+                    }
+                }
+                exactPrefix + nameContainsPhrase + nameContainsAllTokens
+            }
         }
+    }
+
+    LaunchedEffect(selectedCat, query) {
+        channelsListState.scrollToItem(0)
     }
 
     LaunchedEffect(filtered) {
@@ -687,7 +709,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                                 )
                             }
                         } else {
-                            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            LazyColumn(state = channelsListState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 itemsIndexed(filtered, key = { idx, _ -> idx }) { idx, ch ->
                                     ChannelListRow(
                                         index = idx + 1,
@@ -1453,10 +1475,27 @@ private fun parseXtreamParams(url: String): XtParams? {
     }.getOrNull()
 }
 
+private fun normalizeSearch(raw: String): String {
+    val sb = StringBuilder(raw.length)
+    for (ch in raw.lowercase()) {
+        when (ch) {
+            'أ', 'إ', 'آ', 'ٱ' -> sb.append('ا')
+            'ى' -> sb.append('ي')
+            'ة' -> sb.append('ه')
+            'ؤ' -> sb.append('و')
+            'ئ' -> sb.append('ي')
+            '\u064B', '\u064C', '\u064D', '\u064E', '\u064F', '\u0650', '\u0651', '\u0652', '\u0670', '\u0640' -> Unit
+            else -> sb.append(ch)
+        }
+    }
+    return sb.toString().replace(Regex("\\s+"), " ").trim()
+}
+
 private fun fetchXtreamApi(host: String, user: String, pass: String, fmt: String, selectedCats: Set<String>): List<RoiIptvChannel> {
     val eu = URLEncoder.encode(user, "UTF-8")
     val ep = URLEncoder.encode(pass, "UTF-8")
-    val catsMap = mutableMapOf<String, String>()
+    val catOrder = mutableListOf<String>()
+    val catsMap = LinkedHashMap<String, String>()
     runCatching {
         val cText = fetchText("$host/player_api.php?username=$eu&password=$ep&action=get_live_categories")
         val cArr = JSONArray(cText)
@@ -1464,11 +1503,15 @@ private fun fetchXtreamApi(host: String, user: String, pass: String, fmt: String
             val o = cArr.optJSONObject(i) ?: continue
             val id = o.optString("category_id").trim()
             val nm = o.optString("category_name").trim()
-            if (id.isNotBlank() && nm.isNotBlank()) catsMap[id] = nm
+            if (id.isNotBlank() && nm.isNotBlank()) {
+                catsMap[id] = nm
+                if (!catOrder.contains(nm)) catOrder.add(nm)
+            }
         }
     }
     val sText = fetchText("$host/player_api.php?username=$eu&password=$ep&action=get_live_streams")
     val sArr = JSONArray(sText)
+    val catRank = catOrder.withIndex().associate { it.value to it.index }
     val out = mutableListOf<RoiIptvChannel>()
     for (i in 0 until sArr.length()) {
         val o = sArr.optJSONObject(i) ?: continue
@@ -1481,7 +1524,11 @@ private fun fetchXtreamApi(host: String, user: String, pass: String, fmt: String
         val grp = catsMap[cid] ?: "عام"
         out.add(RoiIptvChannel(nm, "$host/live/$eu/$ep/$sid.$fmt", logo, grp))
     }
-    return out
+    return if (catRank.isNotEmpty()) {
+        out.sortedBy { catRank[it.group] ?: Int.MAX_VALUE }
+    } else {
+        out
+    }
 }
 
 private fun toM3uCache(list: List<RoiIptvChannel>): String = buildString {
