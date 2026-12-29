@@ -403,6 +403,20 @@
       }
     }
 
+    function addonDisplayName(name, url) {
+      const clean = (name || "").trim();
+      if (clean) return clean;
+      try {
+        const u = new URL(url);
+        const host = u.hostname.replace(/^www\./, "");
+        const parts = u.pathname.split("/").filter(p => p && p.toLowerCase() !== "manifest.json");
+        if (parts.length && parts[0].length <= 24) return `${host}/${decodeURIComponent(parts[0])}`;
+        return host || "إضافة بدون اسم";
+      } catch {
+        return "إضافة بدون اسم";
+      }
+    }
+
     function renderAppAddons(list) {
       const box = document.getElementById("dAppAddons");
       if (!list.length) {
@@ -414,7 +428,7 @@
         return `
           <div class="addon-item">
             <div style="min-width:0;flex:1;">
-              <strong>${escapeHtml(a.name || "إضافة بدون اسم")}</strong>
+              <strong>${escapeHtml(addonDisplayName(a.name, a.url))}</strong>
               <span class="chip ${on ? "ok" : "off"}" style="margin-right:6px;">${on ? "مفعّلة" : "معطّلة"}</span>
               <div class="muted" style="word-break:break-all;">${escapeHtml(a.url || "")}</div>
             </div>
