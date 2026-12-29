@@ -42,6 +42,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -540,8 +542,21 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
         }
     }
 
+    Dialog(
+        onDismissRequest = {
+            when {
+                isExpanded -> isExpanded = false
+                showSetup && channels.isNotEmpty() -> showSetup = false
+                else -> safeClose()
+            }
+        },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
     Box(
-        modifier
+        Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(BgTop, BgBot)))
     ) {
@@ -1046,6 +1061,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                 }
             }
         }
+    }
     }
 }
 
