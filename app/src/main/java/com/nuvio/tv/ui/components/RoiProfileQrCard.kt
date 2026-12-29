@@ -182,7 +182,8 @@ private fun parseHexColor(hex: String): Color = runCatching {
 }.getOrDefault(Color(0xFF8E52C4))
 
 private const val ROI_PROFILE_DEF_SB = "https://sxkxcxaxlotkuqysndll.supabase.co"
-private const val ROI_PROFILE_PORTAL = "https://d7oomqqwweerrrr-sudo.github.io/NuvioTV/profile.html"
+private const val ROI_PROFILE_PORTAL = "https://roiitv.github.io/NuvioTV/profile.html"
+
 
 private fun roiProfileSbUrl(): String {
     val r = BuildConfig.SUPABASE_URL.trim().trimEnd('/')
