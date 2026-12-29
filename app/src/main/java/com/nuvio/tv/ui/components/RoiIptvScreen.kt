@@ -84,7 +84,8 @@ private const val K_FMT = "stream_fmt"
 private const val K_FAVS = "roi_iptv_favs"
 private const val K_RECENTS = "roi_iptv_recents"
 private const val DEF_SB = "https://sxkxcxaxlotkuqysndll.supabase.co"
-private const val PORTAL = "https://d7oomqqwweerrrr-sudo.github.io/NuvioTV/iptv.html"
+private const val PORTAL = "https://roiitv.github.io/NuvioTV/iptv.html"
+
 
 private const val CAT_ALL = "__ALL__"
 private const val CAT_FAVS = "__FAVS__"
