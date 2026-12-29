@@ -1,13 +1,25 @@
 name: Deploy Roi Pages
+
 on:
   push:
     branches: [dev]
-    paths: ["iptv.html", "profile.html", ".github/workflows/pages.yml"]
+    paths:
+      - "index.html"
+      - "admin.html"
+      - "iptv.html"
+      - "profile.html"
+      - ".github/workflows/pages.yml"
   workflow_dispatch:
+
 permissions:
   contents: read
   pages: write
   id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
 jobs:
   deploy:
     environment:
@@ -16,11 +28,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: |
+      - name: Prepare public files
+        run: |
           mkdir -p _site
-          cp iptv.html _site/iptv.html
-          cp iptv.html _site/index.html
-          cp profile.html _site/profile.html
+          for f in index.html admin.html iptv.html profile.html; do
+            if [ -f "$f" ]; then cp "$f" _site/; fi
+          done
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
