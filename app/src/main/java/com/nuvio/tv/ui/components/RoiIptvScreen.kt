@@ -35,6 +35,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.*
@@ -185,6 +187,16 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
     val expandFocusRequester = remember { FocusRequester() }
     val fullscreenRootFocus = remember { FocusRequester() }
     val channelsListState = rememberLazyListState()
+    val catsListState = rememberLazyListState()
+    val catsActiveFocus = remember { FocusRequester() }
+    val channelsFirstFocus = remember { FocusRequester() }
+    val previewExpandFocus = remember { FocusRequester() }
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val toChannelsKey = if (isRtl) Key.DirectionLeft else Key.DirectionRight
+    val toCatsKey = if (isRtl) Key.DirectionRight else Key.DirectionLeft
+    val toPreviewKey = if (isRtl) Key.DirectionLeft else Key.DirectionRight
+    val fromPreviewKey = if (isRtl) Key.DirectionRight else Key.DirectionLeft
+    val firstVisibleChIdx by remember { derivedStateOf { channelsListState.firstVisibleItemIndex } }
 
     LaunchedEffect(isExpanded, hudNonce) {
         if (isExpanded) {
@@ -670,22 +682,37 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                             .background(PanelBg)
                             .border(1.dp, BorderSub, RoundedCornerShape(14.dp))
                             .padding(8.dp)
+                            .onPreviewKeyEvent { ev ->
+                                if (ev.type == KeyEventType.KeyDown && ev.key == toChannelsKey) {
+                                    if (filtered.isNotEmpty()) {
+                                        runCatching { channelsFirstFocus.requestFocus() }
+                                        return@onPreviewKeyEvent true
+                                    }
+                                }
+                                false
+                            }
                     ) {
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        LazyColumn(state = catsListState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             item {
-                                CatRow("الكل", channels.size, selectedCat == CAT_ALL, Modifier.focusRequester(entryFocusRequester)) { selectedCat = CAT_ALL }
+                                val allMod = Modifier
+                                    .focusRequester(entryFocusRequester)
+                                    .let { if (selectedCat == CAT_ALL) it.focusRequester(catsActiveFocus) else it }
+                                CatRow("الكل", channels.size, selectedCat == CAT_ALL, allMod) { selectedCat = CAT_ALL }
                             }
                             item {
-                                CatRow("المفضلة ★", favUrls.size, selectedCat == CAT_FAVS) { selectedCat = CAT_FAVS }
+                                val favMod = if (selectedCat == CAT_FAVS) Modifier.focusRequester(catsActiveFocus) else Modifier
+                                CatRow("المفضلة ★", favUrls.size, selectedCat == CAT_FAVS, favMod) { selectedCat = CAT_FAVS }
                             }
                             item {
-                                CatRow("شوهدت مؤخراً", recentCount, selectedCat == CAT_RECENTS) { selectedCat = CAT_RECENTS }
+                                val recMod = if (selectedCat == CAT_RECENTS) Modifier.focusRequester(catsActiveFocus) else Modifier
+                                CatRow("شوهدت مؤخراً", recentCount, selectedCat == CAT_RECENTS, recMod) { selectedCat = CAT_RECENTS }
                             }
                             item {
                                 Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(BorderSub))
                             }
                             items(groupCounts) { (gName, count) ->
-                                CatRow(gName, count, selectedCat == gName) { selectedCat = gName }
+                                val gMod = if (selectedCat == gName) Modifier.focusRequester(catsActiveFocus) else Modifier
+                                CatRow(gName, count, selectedCat == gName, gMod) { selectedCat = gName }
                             }
                         }
                     }
@@ -699,6 +726,20 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                             .background(PanelBg)
                             .border(1.dp, BorderSub, RoundedCornerShape(14.dp))
                             .padding(8.dp)
+                            .onPreviewKeyEvent { ev ->
+                                if (ev.type == KeyEventType.KeyDown) {
+                                    if (ev.key == toCatsKey) {
+                                        val ok = runCatching { catsActiveFocus.requestFocus() }.isSuccess
+                                        if (!ok) runCatching { entryFocusRequester.requestFocus() }
+                                        return@onPreviewKeyEvent true
+                                    }
+                                    if (ev.key == toPreviewKey && previewChannel != null) {
+                                        runCatching { previewExpandFocus.requestFocus() }
+                                        return@onPreviewKeyEvent true
+                                    }
+                                }
+                                false
+                            }
                     ) {
                         if (filtered.isEmpty()) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -709,15 +750,22 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                                 )
                             }
                         } else {
+                            val targetChFocusIdx = remember(filtered, previewChannel?.url, firstVisibleChIdx) {
+                                val selIdx = filtered.indexOfFirst { it.url == previewChannel?.url }
+                                if (selIdx in firstVisibleChIdx..(firstVisibleChIdx + 10)) selIdx
+                                else firstVisibleChIdx.coerceIn(0, (filtered.size - 1).coerceAtLeast(0))
+                            }
                             LazyColumn(state = channelsListState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 itemsIndexed(filtered, key = { idx, _ -> idx }) { idx, ch ->
+                                    val rowMod = if (idx == targetChFocusIdx) Modifier.focusRequester(channelsFirstFocus) else Modifier
                                     ChannelListRow(
                                         index = idx + 1,
                                         ch = ch,
                                         isSelected = previewChannel?.url == ch.url,
                                         isFav = favUrls.contains(ch.url),
                                         onFocus = { if (previewChannel?.url != ch.url) previewChannel = ch },
-                                        onClick = { play(ch) }
+                                        onClick = { play(ch) },
+                                        modifier = rowMod
                                     )
                                 }
                             }
@@ -733,7 +781,14 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                             .clip(RoundedCornerShape(14.dp))
                             .background(PanelBg)
                             .border(1.dp, BorderSub, RoundedCornerShape(14.dp))
-                            .padding(16.dp),
+                            .padding(16.dp)
+                            .onPreviewKeyEvent { ev ->
+                                if (ev.type == KeyEventType.KeyDown && ev.key == fromPreviewKey && filtered.isNotEmpty()) {
+                                    runCatching { channelsFirstFocus.requestFocus() }
+                                    return@onPreviewKeyEvent true
+                                }
+                                false
+                            },
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -848,7 +903,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
 
                         if (pCh != null) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PillBtn("⛶ تكبير الشاشة", true, Modifier.fillMaxWidth()) { play(pCh) }
+                                PillBtn("⛶ تكبير الشاشة", true, Modifier.fillMaxWidth().focusRequester(previewExpandFocus)) { play(pCh) }
                                 val isFav = favUrls.contains(pCh.url)
                                 PillBtn(
                                     if (isFav) "★ إزالة من المفضلة" else "☆ إضافة إلى المفضلة",
@@ -1203,7 +1258,8 @@ private fun ChannelListRow(
     isSelected: Boolean,
     isFav: Boolean,
     onFocus: () -> Unit,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val sh = RoundedCornerShape(9.dp)
     Surface(
@@ -1220,7 +1276,7 @@ private fun ChannelListRow(
             focusedBorder = Border(BorderStroke(2.dp, Ring), shape = sh)
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.015f),
-        modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) onFocus() }
+        modifier = modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) onFocus() }
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
