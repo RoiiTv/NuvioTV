@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -103,10 +104,12 @@ fun RoiTopBar(
                     focusedBorder = Border(BorderStroke(2.dp, RoiFocusRing), shape = RoundedCornerShape(12.dp))
                 ),
                 scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
-                modifier = Modifier.semantics {
-                    role = Role.Button
-                    contentDescription = activeProfileName
-                }
+                modifier = Modifier
+                    .clickable(onClick = onSwitchProfile)
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = activeProfileName
+                    }
             ) {
                 Box(
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
@@ -138,11 +141,13 @@ private fun RoiTopBarTab(
     val shape = RoundedCornerShape(12.dp)
     Surface(
         onClick = onClick,
-        modifier = modifier.semantics {
-            role = Role.Tab
-            selected = isSelected
-            contentDescription = label
-        },
+        modifier = modifier
+            .clickable(onClick = onClick)
+            .semantics {
+                role = Role.Tab
+                selected = isSelected
+                contentDescription = label
+            },
         shape = ClickableSurfaceDefaults.shape(shape),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (isSelected) RoiViolet.copy(alpha = 0.30f) else Color.Transparent,
