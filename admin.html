@@ -158,6 +158,10 @@
       gap: 8px;
       margin-top: 8px;
     }
+    .profile-card { cursor: pointer; transition: border-color .16s, background .16s; }
+    .profile-card:hover { border-color: var(--ring); }
+    .profile-card.selected { border-color: #3ad29f; background: rgba(58, 210, 159, .14); box-shadow: 0 0 0 2px rgba(58, 210, 159, .28); }
+    .watch-poster { width: 38px; height: 54px; border-radius: 7px; object-fit: cover; flex: 0 0 38px; background: #0d0a17; border: 1px solid var(--border); }
     .watch-item {
       background: rgba(255,255,255,.03);
       border: 1px solid var(--border);
@@ -311,20 +315,25 @@
         </div>
 
         <div style="margin-bottom:18px;">
-          <h2>البروفايلات داخل الحساب (الأسماء والصور)</h2>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <h2 style="margin-bottom:4px;">البروفايلات (اضغط على أي ملف لعرض مشاهداته)</h2>
+            <button type="button" class="btn no-print" style="padding:5px 11px;font-size:12px;" onclick="selectProfileFilter(null)">عرض الكل</button>
+          </div>
           <div id="dProfiles" class="profiles-grid"></div>
         </div>
 
         <div style="margin-bottom:18px;">
-          <h2>آخر المشاهدات</h2>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <h2 style="margin-bottom:4px;">آخر المشاهدات <span id="watchFilterLbl" class="chip" style="margin-right:6px;">الكل</span></h2>
+          </div>
           <div id="dRecentWatches" class="watch-list"></div>
         </div>
 
         <div class="grid-2">
           <div>
             <h2>إرسال إضافة أو رابط بث لهذا الحساب</h2>
-            <label for="aLabel">الاسم الظاهر</label>
-            <input id="aLabel" type="text" placeholder="مثال: اشتراك القنوات والمباريات" />
+            <label for="aLabel">الاسم الظاهر <span class="muted" style="font-weight:400;">(اختياري — يجلب اسم الإضافة تلقائياً)</span></label>
+            <input id="aLabel" type="text" placeholder="اتركه فاضي يجيب الاسم من الإضافة تلقائياً" />
             <label for="aType">النوع</label>
             <select id="aType">
               <option value="addon">إضافة (Stremio / manifest.json)</option>
@@ -381,6 +390,9 @@
     let accessToken = sessionStorage.getItem("roi_admin_token") || "";
     let allUsers = [];
     let currentCode = "";
+    let currentProfiles = [];
+    let currentWatches = [];
+    let selectedProfileKey = null;
 
     function fmtDate(iso) {
       if (!iso) return "—";
@@ -503,16 +515,18 @@
         document.getElementById("dCreated").textContent = fmtDate(d.created_at);
         document.getElementById("dSeen").textContent = fmtDate(d.last_seen_at || d.last_sign_in_at);
         document.getElementById("dIptv").textContent = d.iptv_status || "غير مربوط";
-        const profs = d.profiles || [];
-        const watches = d.recent_watches || [];
+        currentProfiles = d.profiles || [];
+        currentWatches = d.recent_watches || [];
+        selectedProfileKey = null;
         document.getElementById("dPrimaryAccount").textContent = d.email || "—";
-        document.getElementById("dProfilesCount").textContent = profs.length;
-        document.getElementById("dWatch").textContent = d.last_watched || (watches[0] ? formatWatchTitle(watches[0]) : "لا يوجد");
+        document.getElementById("dProfilesCount").textContent = currentProfiles.length;
+        document.getElementById("dWatch").textContent = d.last_watched || (currentWatches[0] ? formatWatchTitle(currentWatches[0]) : "لا يوجد");
         document.getElementById("dNote").value = d.admin_note || "";
         document.getElementById("pushMsg").textContent = "";
         document.getElementById("noteMsg").textContent = "";
-        renderProfiles(profs);
-        renderRecentWatches(watches);
+        renderProfiles(currentProfiles);
+        renderRecentWatches();
+        if (currentWatches[0]) resolveTopWatchTitle(currentWatches[0]);
         renderAllAddons(d.app_addons || [], d.addons || []);
         document.getElementById("detailCard").classList.remove("hidden");
         document.getElementById("detailCard").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -573,10 +587,68 @@
       return null;
     }
 
+    const metaCache = (() => {
+      try { return JSON.parse(localStorage.getItem("roi_meta_cache_v1") || "{}"); }
+      catch { return {}; }
+    })();
+
+    function saveMetaCache() {
+      try { localStorage.setItem("roi_meta_cache_v1", JSON.stringify(metaCache)); }
+      catch {}
+    }
+
+    function isImdbId(str) {
+      return /^tt\d+$/i.test((str || "").trim());
+    }
+
+    async function fetchMetaInfo(contentId, contentType) {
+      const id = (contentId || "").trim();
+      if (!isImdbId(id)) return null;
+      const t = (contentType || "").toLowerCase() === "series" ? "series" : "movie";
+      const key = `${t}:${id}`;
+      if (metaCache[key] && metaCache[key].name) return metaCache[key];
+      try {
+        const res = await fetch(`https://v3-cinemeta.strem.io/meta/${t}/${id}.json`);
+        if (!res.ok) return null;
+        const data = await res.json();
+        const m = data && data.meta;
+        if (!m || !m.name) return null;
+        const info = {
+          name: String(m.name).trim(),
+          year: m.year ? String(m.year).trim() : "",
+          poster: m.poster ? String(m.poster).trim() : ""
+        };
+        metaCache[key] = info;
+        saveMetaCache();
+        return info;
+      } catch {}
+      return null;
+    }
+
+    async function resolveTopWatchTitle(w) {
+      const id = (w.content_id || w.title || "").trim();
+      if (!isImdbId(id)) return;
+      const info = await fetchMetaInfo(id, w.content_type);
+      if (info && info.name) {
+        const se = (w.season != null && w.episode != null) ? ` (S${w.season} E${w.episode})` : "";
+        const yr = info.year ? ` (${info.year})` : "";
+        document.getElementById("dWatch").textContent = `${info.name}${yr}${se}`;
+      }
+    }
+
     function formatWatchTitle(w) {
-      const base = (w.title || w.content_id || "عمل بدون عنوان").trim();
+      const raw = (w.title || w.content_id || "عمل بدون عنوان").trim();
+      const t = (w.content_type || "").toLowerCase() === "series" ? "series" : "movie";
+      const cached = isImdbId(raw) ? metaCache[`${t}:${raw}`] : null;
+      const base = cached && cached.name ? `${cached.name}${cached.year ? ` (${cached.year})` : ""}` : raw;
       const se = (w.season != null && w.episode != null) ? ` (S${w.season} E${w.episode})` : "";
       return base + se;
+    }
+
+    function selectProfileFilter(profileIndex) {
+      selectedProfileKey = profileIndex;
+      renderProfiles(currentProfiles);
+      renderRecentWatches();
     }
 
     function renderProfiles(list) {
@@ -586,23 +658,27 @@
         return;
       }
       box.innerHTML = list.map(pr => {
-        const isPrimary = Number(pr.profile_index) === 1;
+        const pIdx = Number(pr.profile_index);
+        const isPrimary = pIdx === 1;
+        const isSelected = selectedProfileKey !== null && Number(selectedProfileKey) === pIdx;
         const name = (pr.name || `Profile ${pr.profile_index || ""}`).trim();
         const initial = escapeHtml(name.charAt(0).toUpperCase() || "?");
         const rawColor = (pr.avatar_color_hex || "#8e52c4").trim();
         const bg = /^#[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor : "#8e52c4";
         const avatarUrl = (pr.avatar_url || "").trim();
-        const avatarHtml = avatarUrl && /^https?:\/\//i.test(avatarUrl)
+        const isValidImg = /^(https?:\/\/|data:image\/)/i.test(avatarUrl);
+        const avatarHtml = isValidImg
           ? `<img class="profile-avatar" src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(name)}" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" /><div class="profile-avatar" style="display:none;background:${bg};">${initial}</div>`
           : `<div class="profile-avatar" style="background:${bg};">${initial}</div>`;
         return `
-          <div class="profile-card ${isPrimary ? "primary" : ""}">
+          <div class="profile-card ${isPrimary ? "primary" : ""} ${isSelected ? "selected" : ""}" onclick="selectProfileFilter(${isSelected ? "null" : pIdx})">
             ${avatarHtml}
             <div style="min-width:0;">
               <div style="font-weight:800;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(name)}</div>
               <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;">
                 ${isPrimary ? `<span class="chip ok">الأساسي</span>` : `<span class="chip">ملف #${escapeHtml(String(pr.profile_index ?? ""))}</span>`}
                 ${pr.pin_enabled ? `<span class="chip">🔒 PIN</span>` : ""}
+                ${(!isValidImg && pr.avatar_id) ? `<span class="chip off">أفاتار: ${escapeHtml(String(pr.avatar_id))}</span>` : ""}
               </div>
             </div>
           </div>
@@ -610,24 +686,71 @@
       }).join("");
     }
 
-    function renderRecentWatches(list) {
+    function renderRecentWatches() {
       const box = document.getElementById("dRecentWatches");
+      const lbl = document.getElementById("watchFilterLbl");
+      let list = currentWatches;
+      if (selectedProfileKey !== null) {
+        const pr = currentProfiles.find(x => Number(x.profile_index) === Number(selectedProfileKey));
+        const pName = pr ? (pr.name || `ملف #${selectedProfileKey}`) : `ملف #${selectedProfileKey}`;
+        lbl.textContent = pName;
+        list = currentWatches.filter(w =>
+          w.profile_id != null && (
+            String(w.profile_id) === String(selectedProfileKey) ||
+            (pr && pr.id && String(w.profile_id) === String(pr.id))
+          )
+        );
+      } else {
+        lbl.textContent = "الكل";
+      }
       if (!list.length) {
-        box.innerHTML = `<div class="muted">لا توجد مشاهدات مسجلة لهذا الحساب بعد.</div>`;
+        box.innerHTML = `<div class="muted">لا توجد مشاهدات مسجلة لهذا ${selectedProfileKey !== null ? "الملف" : "الحساب"} بعد.</div>`;
         return;
       }
-      box.innerHTML = list.map(w => {
-        const typeLabel = w.content_type === "movie" ? "فيلم" : (w.content_type === "series" ? "مسلسل" : (w.content_type || "—"));
+      box.innerHTML = list.map((w, idx) => {
+        const raw = (w.title || w.content_id || "").trim();
+        const t = (w.content_type || "").toLowerCase() === "series" ? "series" : "movie";
+        const cached = isImdbId(raw) ? metaCache[`${t}:${raw}`] : null;
+        const typeLabel = t === "movie" ? "فيلم" : (t === "series" ? "مسلسل" : (w.content_type || "—"));
+        const pObj = currentProfiles.find(x => w.profile_id != null && (String(x.profile_index) === String(w.profile_id) || String(x.id) === String(w.profile_id)));
+        const pBadge = pObj ? `<span class="chip ok" style="margin-right:4px;">${escapeHtml(pObj.name || ("#" + pObj.profile_index))}</span>` : "";
+        const posterHtml = cached && cached.poster
+          ? `<img id="watch-poster-${idx}" class="watch-poster" src="${escapeHtml(cached.poster)}" alt="" referrerpolicy="no-referrer" />`
+          : `<img id="watch-poster-${idx}" class="watch-poster" style="display:none;" alt="" referrerpolicy="no-referrer" />`;
         return `
           <div class="watch-item">
-            <div>
-              <strong>${escapeHtml(formatWatchTitle(w))}</strong>
-              <span class="chip" style="margin-right:6px;">${escapeHtml(typeLabel)}</span>
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+              ${posterHtml}
+              <div style="min-width:0;">
+                <strong id="watch-title-${idx}">${escapeHtml(formatWatchTitle(w))}</strong>
+                <div style="margin-top:3px;">
+                  <span class="chip">${escapeHtml(typeLabel)}</span>
+                  ${pBadge}
+                </div>
+              </div>
             </div>
             <div class="muted" style="font-size:12px;">${fmtDate(w.watched_at)}</div>
           </div>
         `;
       }).join("");
+
+      list.forEach(async (w, idx) => {
+        const raw = (w.content_id || w.title || "").trim();
+        if (!isImdbId(raw)) return;
+        const info = await fetchMetaInfo(raw, w.content_type);
+        if (!info || !info.name) return;
+        const titleEl = document.getElementById(`watch-title-${idx}`);
+        const posterEl = document.getElementById(`watch-poster-${idx}`);
+        if (titleEl) {
+          const se = (w.season != null && w.episode != null) ? ` (S${w.season} E${w.episode})` : "";
+          const yr = info.year ? ` (${info.year})` : "";
+          titleEl.textContent = `${info.name}${yr}${se}`;
+        }
+        if (posterEl && info.poster) {
+          posterEl.src = info.poster;
+          posterEl.style.display = "block";
+        }
+      });
     }
 
     function renderAllAddons(appList, pushedList) {
@@ -672,11 +795,17 @@
     }
 
     async function pushAddon() {
-      const label = document.getElementById("aLabel").value.trim();
+      let label = document.getElementById("aLabel").value.trim();
       const addonType = document.getElementById("aType").value;
       const url = document.getElementById("aUrl").value.trim();
       const msg = document.getElementById("pushMsg");
-      if (!currentCode || !label || !url) { msg.className = "err"; msg.textContent = "أكمل الاسم والرابط."; return; }
+      if (!currentCode || !url) { msg.className = "err"; msg.textContent = "أدخل الرابط أولاً."; return; }
+      if (!label) {
+        msg.className = "muted";
+        msg.textContent = "جاري جلب اسم الإضافة تلقائياً...";
+        const info = addonType === "addon" ? await fetchManifestInfo(url) : null;
+        label = (info && info.name) ? info.name : fallbackHostName(url);
+      }
       try {
         await rpc("roi_admin_push_addon", { p_code: currentCode, p_label: label, p_addon_type: addonType, p_url: url });
         document.getElementById("aLabel").value = "";
