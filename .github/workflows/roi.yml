@@ -728,6 +728,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd app/build/outputs/apk/full/debug
-          f=$(ls *v7a*.apk)
-          cp "$f" Roi.apk
-          gh release create roi-$GITHUB_RUN_NUMBER Roi.apk --repo $GITHUB_REPOSITORY --title "Roi TV" --notes "Roi TV custom build" --latest
+          v7=$(ls *armeabi-v7a*.apk)
+          arm64=$(ls *arm64-v8a*.apk)
+          cp "$v7" Roi.apk
+          cp "$v7" Roi-v7a.apk
+          cp "$arm64" Roi-arm64.apk
+          gh release create roi-$GITHUB_RUN_NUMBER Roi.apk Roi-v7a.apk Roi-arm64.apk --repo $GITHUB_REPOSITORY --title "Roi TV" --notes "Roi TV custom build (v7a + arm64)" --latest
