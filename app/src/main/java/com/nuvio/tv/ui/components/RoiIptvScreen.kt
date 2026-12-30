@@ -1358,7 +1358,7 @@ private fun CatRow(title: String, count: Int, active: Boolean, modifier: Modifie
             focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = sh)
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth().clickable(onClick = onClick)
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1409,7 +1409,7 @@ private fun ChannelListRow(
             focusedBorder = Border(BorderStroke(2.dp, Ring), shape = sh)
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.015f),
-        modifier = modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) onFocus() }
+        modifier = modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) onFocus() }.clickable(onClick = onClick)
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1466,7 +1466,7 @@ private fun PillBtn(label: String, active: Boolean, modifier: Modifier = Modifie
             focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = sh)
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
-        modifier = modifier
+        modifier = modifier.clickable(onClick = onClick)
     ) {
         Box(Modifier.padding(horizontal = 16.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
             Text(label, fontSize = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
@@ -1797,7 +1797,7 @@ private fun resolveAddonStreamUrl(streamEndpoint: String, preferredFmt: String):
         val u = s.optString("url").trim()
         if (u.startsWith("http://", true) || u.startsWith("https://", true)) urls.add(u)
     }
-    if (urls.isEmpty()) error("لا يوجد رابط بث متاح
-    val match = urls.firstOrNull { it.substringBefore("?").endsWith(".$preferredFmt", ignoreCase = true) }
+    if (urls.isEmpty()) error("لا يوجد رابط بث متاح لهذه القناة.")
+        val match = urls.firstOrNull { it.substringBefore("?").endsWith(".$preferredFmt", ignoreCase = true) }
     return match ?: urls.first()
 }
