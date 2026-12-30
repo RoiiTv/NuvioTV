@@ -656,6 +656,24 @@ jobs:
           p.write_text(src, encoding="utf-8")
           print("Force-installed AIOMetadata addon in live Flow + defaults successfully.")
           PYAIO
+      - name: Hook RoiSupportCodeCard into AccountSettingsContent
+        run: |
+          [ -f app/src/main/java/com/nuvio/tv/ui/components/RoiSupportCodeCard.kt ] || { echo "::error::RoiSupportCodeCard.kt missing"; exit 1; }
+          python3 - << 'PYSC'
+          from pathlib import Path
+          p = Path("app/src/main/java/com/nuvio/tv/ui/screens/account/AccountSettingsContent.kt")
+          t = p.read_text(encoding="utf-8")
+          target = '            item(key = "account_status") {\n                StatusCard(label = stringResource(R.string.account_signed_in_label), value = authState.email)\n            }'
+          if "roi_support_code_card" not in t:
+              assert target in t, "account_status block not found"
+              t = t.replace(
+                  target,
+                  target + '\n            item(key = "roi_support_code_card") {\n                com.nuvio.tv.ui.components.RoiSupportCodeCard()\n            }',
+                  1,
+              )
+              p.write_text(t, encoding="utf-8")
+              print("Hooked RoiSupportCodeCard successfully.")
+          PYSC
       - run: |
           M='maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
           find . -name '*.gradle*' -type f -exec sed -i "s#mavenCentral()#$M#g" {} +
