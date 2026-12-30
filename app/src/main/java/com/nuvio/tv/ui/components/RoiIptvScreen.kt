@@ -66,7 +66,10 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.core.qr.QrCodeGenerator
+import androidx.compose.runtime.collectAsState
+import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.data.local.AddonPreferences
+import io.github.jan.supabase.auth.Auth
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -98,6 +101,8 @@ private val BorderSub = Color(0xFF2D2742)
 @InstallIn(SingletonComponent::class)
 interface RoiAddonEntryPoint {
     fun addonPreferences(): AddonPreferences
+    fun supabaseAuth(): Auth
+    fun profileManager(): ProfileManager
 }
 
 private const val PREFS = "roi_iptv_prefs"
@@ -142,20 +147,23 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
             EntryPointAccessors.fromApplication(ctx.applicationContext, RoiAddonEntryPoint::class.java)
         }.getOrNull()
     }
-    val prefs = remember(ctx) { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+    val profileIndex by (addonEntry?.profileManager()?.activeProfileId?.collectAsState()
+        ?: remember { mutableStateOf(1) })
+    val prefsName = if (profileIndex == 1) PREFS else "${PREFS}_p${profileIndex}"
+    val prefs = remember(ctx, prefsName) { ctx.getSharedPreferences(prefsName, Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
 
-    var savedUrl by remember { mutableStateOf(prefs.getString(K_URL, "").orEmpty()) }
-    var channels by remember { mutableStateOf<List<RoiIptvChannel>>(emptyList()) }
-    var selectedCat by remember { mutableStateOf(CAT_ALL) }
-    var query by remember { mutableStateOf("") }
-    var loading by remember { mutableStateOf(false) }
-    var err by remember { mutableStateOf<String?>(null) }
-    var showSetup by remember { mutableStateOf(savedUrl.isBlank()) }
-    var streamFmt by remember { mutableStateOf(prefs.getString(K_FMT, "m3u8").orEmpty().ifBlank { "m3u8" }) }
+    var savedUrl by remember(prefsName) { mutableStateOf(prefs.getString(K_URL, "").orEmpty()) }
+    var channels by remember(prefsName) { mutableStateOf<List<RoiIptvChannel>>(emptyList()) }
+    var selectedCat by remember(prefsName) { mutableStateOf(CAT_ALL) }
+    var query by remember(prefsName) { mutableStateOf("") }
+    var loading by remember(prefsName) { mutableStateOf(false) }
+    var err by remember(prefsName) { mutableStateOf<String?>(null) }
+    var showSetup by remember(prefsName) { mutableStateOf(savedUrl.isBlank()) }
+    var streamFmt by remember(prefsName) { mutableStateOf(prefs.getString(K_FMT, "m3u8").orEmpty().ifBlank { "m3u8" }) }
 
-    var favUrls by remember { mutableStateOf(loadSet(prefs, K_FAVS).toSet()) }
-    var recentUrls by remember { mutableStateOf(loadSet(prefs, K_RECENTS)) }
+    var favUrls by remember(prefsName) { mutableStateOf(loadSet(prefs, K_FAVS).toSet()) }
+    var recentUrls by remember(prefsName) { mutableStateOf(loadSet(prefs, K_RECENTS)) }
     var previewChannel by remember { mutableStateOf<RoiIptvChannel?>(null) }
     var playingChannel by remember { mutableStateOf<RoiIptvChannel?>(null) }
     val previewPlayer = remember(ctx) {
@@ -183,7 +191,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
     var audioTracks by remember { mutableStateOf<List<Pair<androidx.media3.common.TrackGroup, Int>>>(emptyList()) }
     var audioTrackLabels by remember { mutableStateOf<List<String>>(emptyList()) }
     var selectedAudioIdx by remember { mutableIntStateOf(0) }
-    val cacheFile = remember(ctx) { java.io.File(ctx.filesDir, "roi_iptv_cache.m3u") }
+    val cacheFile = remember(ctx, profileIndex) { java.io.File(ctx.filesDir, if (profileIndex == 1) "roi_iptv_cache.m3u" else "roi_iptv_cache_p${profileIndex}.m3u") }
     val entryFocusRequester = remember { FocusRequester() }
     val expandFocusRequester = remember { FocusRequester() }
     val fullscreenRootFocus = remember { FocusRequester() }
@@ -452,7 +460,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(profileIndex) {
         val cached = withContext(Dispatchers.IO) {
             runCatching {
                 if (cacheFile.exists() && cacheFile.length() > 0L) cacheFile.readText()
@@ -465,6 +473,38 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                 channels = p
                 previewChannel = p.firstOrNull()
                 showSetup = false
+            }
+        }
+        val token = addonEntry?.supabaseAuth()?.currentAccessTokenOrNull().orEmpty()
+        val key = sbKey()
+        if (token.isNotBlank() && key.isNotBlank()) {
+            val remote = withContext(Dispatchers.IO) {
+                runCatching { fetchProfileIptv(sbUrl(), key, token, profileIndex) }.getOrNull()
+            }
+            if (!remote.isNullOrBlank() && remote != savedUrl) {
+                val rTrim = remote.trim()
+                val isAddon = rTrim.startsWith("roi-addon:", ignoreCase = true) ||
+                    rTrim.substringBefore("?").trimEnd('/').endsWith("/manifest.json", ignoreCase = true)
+                if (isAddon) {
+                    val rawAddon = rTrim.removePrefix("roi-addon:").removePrefix("ROI-ADDON:").trim()
+                    val addonUrl = if (isManifestUrl(rawAddon)) rawAddon else rawAddon.trimEnd('/') + "/manifest.json"
+                    val tvChannels = withContext(Dispatchers.IO) { runCatching { fetchAddonTvChannels(addonUrl) }.getOrNull() }
+                    if (!tvChannels.isNullOrEmpty()) {
+                        val cacheRaw = toM3uCache(tvChannels)
+                        withContext(Dispatchers.IO) { runCatching { cacheFile.writeText(cacheRaw) } }
+                        prefs.edit().putString(K_URL, addonUrl).remove(K_CACHE).apply()
+                        savedUrl = addonUrl
+                        channels = tvChannels
+                        selectedCat = CAT_ALL
+                        previewChannel = tvChannels.firstOrNull()
+                        showSetup = false
+                        qrErr = null
+                        return@LaunchedEffect
+                    }
+                } else {
+                    load(rTrim)
+                    return@LaunchedEffect
+                }
             }
         }
         if (savedUrl.isNotBlank() && channels.isEmpty()) load(savedUrl)
@@ -484,7 +524,12 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
         qrStatus = "امسح الباركود بجوالك لإضافة اشتراكك"
         repeat(200) {
             delay(3000)
-            val polled = withContext(Dispatchers.IO) { runCatching { pollQr(sbUrl(), key, code) }.getOrNull() }
+            val tok = addonEntry?.supabaseAuth()?.currentAccessTokenOrNull().orEmpty()
+            val direct = if (tok.isNotBlank()) {
+                withContext(Dispatchers.IO) { runCatching { fetchProfileIptv(sbUrl(), key, tok, profileIndex) }.getOrNull() }
+                    ?.takeIf { it.isNotBlank() && it != savedUrl }
+            } else null
+            val polled = direct ?: withContext(Dispatchers.IO) { runCatching { pollQr(sbUrl(), key, code) }.getOrNull() }
             if (!polled.isNullOrBlank()) {
                 val pTrim = polled.trim()
                 val isAddon = pTrim.startsWith("roi-addon:", ignoreCase = true) ||
@@ -500,6 +545,10 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                         val cacheRaw = toM3uCache(tvChannels)
                         withContext(Dispatchers.IO) { runCatching { cacheFile.writeText(cacheRaw) } }
                         prefs.edit().putString(K_URL, addonUrl).remove(K_CACHE).apply()
+                        val tok = addonEntry?.supabaseAuth()?.currentAccessTokenOrNull().orEmpty()
+                        if (tok.isNotBlank() && key.isNotBlank()) {
+                            withContext(Dispatchers.IO) { runCatching { saveProfileIptv(sbUrl(), key, tok, profileIndex, addonUrl) } }
+                        }
                         savedUrl = addonUrl
                         channels = tvChannels
                         selectedCat = CAT_ALL
@@ -515,6 +564,10 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                     return@LaunchedEffect
                 }
                 qrStatus = "تم استلام القائمة! جاري التحميل..."
+                val tok = addonEntry?.supabaseAuth()?.currentAccessTokenOrNull().orEmpty()
+                if (tok.isNotBlank() && key.isNotBlank()) {
+                    withContext(Dispatchers.IO) { runCatching { saveProfileIptv(sbUrl(), key, tok, profileIndex, pTrim) } }
+                }
                 load(pTrim)
                 return@LaunchedEffect
             }
@@ -1485,6 +1538,29 @@ private fun rpc(base: String, key: String, name: String, body: String): String {
     }
 }
 
+private fun userRpc(base: String, key: String, token: String, name: String, body: String): String {
+    val req = Request.Builder().url("$base/rest/v1/rpc/$name").post(body.toRequestBody(JsonType))
+        .header("apikey", key).header("Authorization", "Bearer $token").header("Accept", "application/json").build()
+    Http.newCall(req).execute().use { r ->
+        val t = r.body?.string().orEmpty()
+        if (!r.isSuccessful) error("HTTP ${r.code}: ${t.take(180)}")
+        return t.trim()
+    }
+}
+
+private fun fetchProfileIptv(base: String, key: String, token: String, profileIndex: Int): String? {
+    val body = JSONObject().put("p_profile_index", profileIndex).toString()
+    val raw = userRpc(base, key, token, "roi_user_get_profile_iptv", body)
+    if (raw.isBlank() || raw == "null" || raw == "{}" || raw == "[]") return null
+    val o = when { raw.startsWith("{") -> JSONObject(raw); raw.startsWith("[") -> JSONArray(raw).optJSONObject(0); else -> null } ?: return null
+    return o.optString("url").trim().takeIf { it.isNotBlank() && it != "null" }
+}
+
+private fun saveProfileIptv(base: String, key: String, token: String, profileIndex: Int, url: String) {
+    val body = JSONObject().put("p_profile_index", profileIndex).put("p_url", url).toString()
+    userRpc(base, key, token, "roi_user_set_profile_iptv", body)
+}
+
 private fun createQr(base: String, key: String): String {
     val raw = rpc(base, key, "roi_create_iptv_qr", "{}")
     if (raw.isBlank()) error("لم يرجع السيرفر رمز الجلسة.")
@@ -1721,7 +1797,4 @@ private fun resolveAddonStreamUrl(streamEndpoint: String, preferredFmt: String):
         val u = s.optString("url").trim()
         if (u.startsWith("http://", true) || u.startsWith("https://", true)) urls.add(u)
     }
-    if (urls.isEmpty()) error("لا يوجد رابط بث متاح لهذه القناة.")
-    val match = urls.firstOrNull { it.substringBefore("?").endsWith(".$preferredFmt", ignoreCase = true) }
-    return match ?: urls.first()
-}
+    if (urls.isEmpty()) error("لا يوجد رابط بث متاح
