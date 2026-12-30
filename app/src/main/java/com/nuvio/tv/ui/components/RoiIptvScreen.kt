@@ -1798,3 +1798,6 @@ private fun resolveAddonStreamUrl(streamEndpoint: String, preferredFmt: String):
         if (u.startsWith("http://", true) || u.startsWith("https://", true)) urls.add(u)
     }
     if (urls.isEmpty()) error("لا يوجد رابط بث متاح
+    val match = urls.firstOrNull { it.substringBefore("?").endsWith(".$preferredFmt", ignoreCase = true) }
+    return match ?: urls.first()
+}
