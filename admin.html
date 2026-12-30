@@ -118,6 +118,57 @@
       background: #0d0a17; border: 1px solid var(--border); border-radius: 12px;
       padding: 8px 16px; margin: 6px 0 10px;
     }
+    .profiles-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 10px;
+      margin-top: 8px;
+    }
+    .profile-card {
+      background: rgba(142, 82, 196, .08);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .profile-card.primary {
+      border-color: rgba(169, 112, 224, .65);
+      background: rgba(142, 82, 196, .16);
+    }
+    .profile-avatar {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      object-fit: cover;
+      flex: 0 0 48px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 18px;
+      color: #fff;
+      background: #8e52c4;
+      border: 1px solid rgba(255,255,255,.15);
+    }
+    .watch-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .watch-item {
+      background: rgba(255,255,255,.03);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
     .hidden { display: none !important; }
     @media (max-width: 820px) {
       .kpis { grid-template-columns: repeat(2, 1fr); }
@@ -143,7 +194,7 @@
           <span>دخول المدير فقط (محمي بـ Supabase Auth)</span>
         </div>
       </div>
-      <p class="muted">سجّل دخولك بحساب المدير المضاف في جدول <span class="code-mono">roi_admin_users</span>. لا يتم تخزين أي مفتاح سري داخل الصفحة.</p>
+      <p class="muted">سجّل دخولك بحساب المدير المضاف في جدول <span class="code-mono">roi_admin_users</span>.</p>
       <label for="loginEmail">اسم المستخدم أو البريد الإلكتروني</label>
       <input id="loginEmail" type="text" placeholder="مثال: admin" autocomplete="username" />
       <label for="loginPass">كلمة المرور</label>
@@ -187,7 +238,7 @@
               alt="باركود صفحة البث المباشر IPTV"
             />
             <div style="min-width:0;flex:1;">
-              <strong style="display:block;font-size:15px;">رابط باركود البث المباشر (IPTV)</strong>
+              <strong style="display:block;font-size:15px;">رابط باركود البث المباشر (ثابت)</strong>
               <div class="muted" style="word-break:break-all;margin:3px 0 10px;direction:ltr;text-align:right;">https://roiitv.github.io/NuvioTV/iptv.html</div>
               <div class="actions no-print">
                 <button type="button" class="btn btn-primary" onclick="copyText('https://roiitv.github.io/NuvioTV/iptv.html', this)">نسخ الرابط</button>
@@ -234,6 +285,10 @@
 
         <div class="grid-2" style="margin-bottom:16px;">
           <div class="kpi">
+            <div class="muted">الحساب الأساسي</div>
+            <div id="dPrimaryAccount" style="font-weight:700;margin-top:4px;word-break:break-all;">—</div>
+          </div>
+          <div class="kpi">
             <div class="muted">تاريخ الإنشاء</div>
             <div id="dCreated" style="font-weight:700;margin-top:4px;">—</div>
           </div>
@@ -246,21 +301,34 @@
             <div id="dIptv" style="font-weight:700;margin-top:4px;">—</div>
           </div>
           <div class="kpi">
-            <div class="muted">آخر مشاهدة</div>
+            <div class="muted">عدد البروفايلات</div>
+            <div id="dProfilesCount" style="font-weight:700;margin-top:4px;">0</div>
+          </div>
+          <div class="kpi">
+            <div class="muted">آخر شيء تابعه</div>
             <div id="dWatch" style="font-weight:700;margin-top:4px;">—</div>
           </div>
         </div>
 
+        <div style="margin-bottom:18px;">
+          <h2>البروفايلات داخل الحساب (الأسماء والصور)</h2>
+          <div id="dProfiles" class="profiles-grid"></div>
+        </div>
+
+        <div style="margin-bottom:18px;">
+          <h2>آخر المشاهدات</h2>
+          <div id="dRecentWatches" class="watch-list"></div>
+        </div>
+
         <div class="grid-2">
           <div>
-            <h2>إضافة / إرسال إضافة أو رابط لهذا الحساب</h2>
+            <h2>إرسال إضافة أو رابط بث لهذا الحساب</h2>
             <label for="aLabel">الاسم الظاهر</label>
-            <input id="aLabel" type="text" placeholder="مثال: إضافة المباريات أو اشتراك القنوات" />
+            <input id="aLabel" type="text" placeholder="مثال: اشتراك القنوات والمباريات" />
             <label for="aType">النوع</label>
             <select id="aType">
               <option value="addon">إضافة (Stremio / manifest.json)</option>
-              <option value="matches">إضافة مباريات</option>
-              <option value="iptv">قائمة بث مباشر (M3U / Xtream)</option>
+              <option value="iptv">بث مباشر وقنوات (M3U / Xtream)</option>
             </select>
             <label for="aUrl">الرابط</label>
             <input id="aUrl" type="url" placeholder="https://..." />
@@ -268,11 +336,8 @@
             <div id="pushMsg" class="ok"></div>
           </div>
           <div>
-            <h2>إضافات الحساب المثبتة في التطبيق</h2>
-            <div id="dAppAddons" style="margin-bottom:16px;"></div>
-
-            <h2>الإضافات المرسلة من اللوحة</h2>
-            <div id="dAddons"></div>
+            <h2>إضافات الحساب المثبتة (الكل مع زر حذف)</h2>
+            <div id="dAllAddons"></div>
 
             <label for="dNote" style="margin-top:16px;">ملاحظة خاصة بك</label>
             <textarea id="dNote" rows="2" placeholder="ملاحظة داخلية عن العميل..."></textarea>
@@ -406,7 +471,7 @@
         const tr = document.createElement("tr");
         const linked = u.iptv_status && u.iptv_status !== "غير مربوط";
         tr.innerHTML = `
-          <td>${escapeHtml(u.email || "—")}</td>
+          <td><div>${escapeHtml(u.email || "—")}</div>${(u.profiles_count ?? 0) > 0 ? `<div class="muted" style="font-size:11px;">البروفايلات: ${u.profiles_count}</div>` : ""}</td>
           <td><span class="code-mono">${escapeHtml(u.support_code || "—")}</span></td>
           <td>${fmtDate(u.created_at)}</td>
           <td>${fmtDate(u.last_sign_in_at || u.last_seen_at)}</td>
@@ -438,12 +503,17 @@
         document.getElementById("dCreated").textContent = fmtDate(d.created_at);
         document.getElementById("dSeen").textContent = fmtDate(d.last_seen_at || d.last_sign_in_at);
         document.getElementById("dIptv").textContent = d.iptv_status || "غير مربوط";
-        document.getElementById("dWatch").textContent = d.last_watched || "لا يوجد";
+        const profs = d.profiles || [];
+        const watches = d.recent_watches || [];
+        document.getElementById("dPrimaryAccount").textContent = d.email || "—";
+        document.getElementById("dProfilesCount").textContent = profs.length;
+        document.getElementById("dWatch").textContent = d.last_watched || (watches[0] ? formatWatchTitle(watches[0]) : "لا يوجد");
         document.getElementById("dNote").value = d.admin_note || "";
         document.getElementById("pushMsg").textContent = "";
         document.getElementById("noteMsg").textContent = "";
-        renderAppAddons(d.app_addons || []);
-        renderAddons(d.addons || []);
+        renderProfiles(profs);
+        renderRecentWatches(watches);
+        renderAllAddons(d.app_addons || [], d.addons || []);
         document.getElementById("detailCard").classList.remove("hidden");
         document.getElementById("detailCard").scrollIntoView({ behavior: "smooth", block: "start" });
       } catch (e) {
@@ -503,60 +573,102 @@
       return null;
     }
 
-    function renderAppAddons(list) {
-      const box = document.getElementById("dAppAddons");
+    function formatWatchTitle(w) {
+      const base = (w.title || w.content_id || "عمل بدون عنوان").trim();
+      const se = (w.season != null && w.episode != null) ? ` (S${w.season} E${w.episode})` : "";
+      return base + se;
+    }
+
+    function renderProfiles(list) {
+      const box = document.getElementById("dProfiles");
       if (!list.length) {
-        box.innerHTML = `<div class="muted">لا توجد إضافات مثبتة في التطبيق لهذا الحساب.</div>`;
+        box.innerHTML = `<div class="muted">لا توجد بروفايلات مسجلة لهذا الحساب.</div>`;
         return;
       }
-      box.innerHTML = list.map((a, idx) => {
-        const on = a.enabled !== false;
-        const dbName = (a.name || "").trim();
-        const mUrl = toManifestUrl(a.url);
-        const cached = mUrl ? manifestCache[mUrl] : null;
-        const initialName = dbName || (cached && cached.name) || "جاري جلب الاسم...";
-        const ver = (!dbName && cached && cached.version) ? ` <span class="muted" style="font-size:11px;">v${escapeHtml(cached.version)}</span>` : "";
+      box.innerHTML = list.map(pr => {
+        const isPrimary = Number(pr.profile_index) === 1;
+        const name = (pr.name || `Profile ${pr.profile_index || ""}`).trim();
+        const initial = escapeHtml(name.charAt(0).toUpperCase() || "?");
+        const rawColor = (pr.avatar_color_hex || "#8e52c4").trim();
+        const bg = /^#[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor : "#8e52c4";
+        const avatarUrl = (pr.avatar_url || "").trim();
+        const avatarHtml = avatarUrl && /^https?:\/\//i.test(avatarUrl)
+          ? `<img class="profile-avatar" src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(name)}" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" /><div class="profile-avatar" style="display:none;background:${bg};">${initial}</div>`
+          : `<div class="profile-avatar" style="background:${bg};">${initial}</div>`;
         return `
-          <div class="addon-item">
-            <div style="min-width:0;flex:1;">
-              <strong id="app-addon-name-${idx}">${escapeHtml(initialName)}${ver}</strong>
-              <span class="chip ${on ? "ok" : "off"}" style="margin-right:6px;">${on ? "مفعّلة" : "معطّلة"}</span>
-              <div class="muted" style="word-break:break-all;">${escapeHtml(a.url || "")}</div>
+          <div class="profile-card ${isPrimary ? "primary" : ""}">
+            ${avatarHtml}
+            <div style="min-width:0;">
+              <div style="font-weight:800;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(name)}</div>
+              <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;">
+                ${isPrimary ? `<span class="chip ok">الأساسي</span>` : `<span class="chip">ملف #${escapeHtml(String(pr.profile_index ?? ""))}</span>`}
+                ${pr.pin_enabled ? `<span class="chip">🔒 PIN</span>` : ""}
+              </div>
             </div>
           </div>
         `;
       }).join("");
+    }
 
-      list.forEach(async (a, idx) => {
-        if ((a.name || "").trim()) return;
-        const el = document.getElementById(`app-addon-name-${idx}`);
+    function renderRecentWatches(list) {
+      const box = document.getElementById("dRecentWatches");
+      if (!list.length) {
+        box.innerHTML = `<div class="muted">لا توجد مشاهدات مسجلة لهذا الحساب بعد.</div>`;
+        return;
+      }
+      box.innerHTML = list.map(w => {
+        const typeLabel = w.content_type === "movie" ? "فيلم" : (w.content_type === "series" ? "مسلسل" : (w.content_type || "—"));
+        return `
+          <div class="watch-item">
+            <div>
+              <strong>${escapeHtml(formatWatchTitle(w))}</strong>
+              <span class="chip" style="margin-right:6px;">${escapeHtml(typeLabel)}</span>
+            </div>
+            <div class="muted" style="font-size:12px;">${fmtDate(w.watched_at)}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderAllAddons(appList, pushedList) {
+      const box = document.getElementById("dAllAddons");
+      const merged = [
+        ...appList.map(a => ({ source: "app", id: String(a.id), name: (a.name || "").trim(), url: a.url || "", enabled: a.enabled !== false, tag: a.enabled !== false ? "مفعّلة" : "معطّلة" })),
+        ...pushedList.map(a => ({ source: "pushed", id: String(a.id), name: (a.label || "").trim(), url: a.url || "", enabled: a.active !== false, tag: a.addon_type === "iptv" ? "بث مباشر" : "مرسلة" }))
+      ];
+      if (!merged.length) {
+        box.innerHTML = `<div class="muted">لا توجد إضافات في هذا الحساب بعد.</div>`;
+        return;
+      }
+      box.innerHTML = merged.map((a, idx) => {
+        const mUrl = toManifestUrl(a.url);
+        const cached = mUrl ? manifestCache[mUrl] : null;
+        const initialName = a.name || (cached && cached.name) || (a.source === "app" ? "جاري جلب الاسم..." : "إضافة بدون اسم");
+        const ver = (!a.name && cached && cached.version) ? ` <span class="muted" style="font-size:11px;">v${escapeHtml(cached.version)}</span>` : "";
+        return `
+          <div class="addon-item">
+            <div style="min-width:0;flex:1;">
+              <strong id="addon-name-${idx}">${escapeHtml(initialName)}${ver}</strong>
+              <span class="chip ${a.enabled ? "ok" : "off"}" style="margin-right:6px;">${escapeHtml(a.tag)}</span>
+              <div class="muted" style="word-break:break-all;">${escapeHtml(a.url)}</div>
+            </div>
+            <button type="button" class="btn btn-danger no-print" onclick="deleteAnyAddon('${a.source}', '${escapeHtml(a.id)}')">حذف</button>
+          </div>
+        `;
+      }).join("");
+
+      merged.forEach(async (a, idx) => {
+        if (a.name || a.source !== "app") return;
+        const el = document.getElementById(`addon-name-${idx}`);
         const info = await fetchManifestInfo(a.url);
         if (!el) return;
         if (info && info.name) {
           const ver = info.version ? ` <span class="muted" style="font-size:11px;">v${escapeHtml(info.version)}</span>` : "";
           el.innerHTML = `${escapeHtml(info.name)}${ver}`;
         } else {
-          el.textContent = fallbackHostName(a.url || "");
+          el.textContent = fallbackHostName(a.url);
         }
       });
-    }
-
-    function renderAddons(list) {
-      const box = document.getElementById("dAddons");
-      if (!list.length) {
-        box.innerHTML = `<div class="muted">لا توجد إضافات مرسلة من اللوحة لهذا الحساب بعد.</div>`;
-        return;
-      }
-      box.innerHTML = list.map(a => `
-        <div class="addon-item">
-          <div style="min-width:0;flex:1;">
-            <strong>${escapeHtml(a.label)}</strong>
-            <span class="chip" style="margin-right:6px;">${escapeHtml(a.addon_type)}</span>
-            <div class="muted" style="word-break:break-all;">${escapeHtml(a.url)}</div>
-          </div>
-          <button type="button" class="btn btn-danger no-print" onclick="deleteAddon('${escapeHtml(a.id)}')">حذف</button>
-        </div>
-      `).join("");
     }
 
     async function pushAddon() {
@@ -579,10 +691,11 @@
       }
     }
 
-    async function deleteAddon(id) {
-      if (!confirm("تأكيد حذف الإضافة من هذا الحساب؟")) return;
+    async function deleteAnyAddon(source, id) {
+      if (!confirm("تأكيد حذف هذه الإضافة من الحساب؟")) return;
       try {
-        await rpc("roi_admin_delete_addon", { p_id: id });
+        const fn = source === "app" ? "roi_admin_delete_app_addon" : "roi_admin_delete_addon";
+        await rpc(fn, { p_id: id });
         await openByCode(currentCode);
         await loadDashboard();
       } catch (e) { alert(e.message); }
