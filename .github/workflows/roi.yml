@@ -205,7 +205,7 @@ jobs:
           PY
           U=app/src/main/java/com/nuvio/tv/ui/screens/settings
           sed -i 's/val visibleCategories = remember(/val roiCategories = remember(/' $U/SettingsScreen.kt
-          sed -i 's/^\( *\)val visibleSections = visibleCategories\.map/\1val visibleCategories = roiCategories.filter { it.name !in setOf("INTEGRATION", "CONNECTED_SERVICES", "TRACKING", "TRAKT", "ADVANCED") }\n&/' $U/SettingsScreen.kt
+          sed -i 's/^\( *\)val visibleSections = visibleCategories\.map/\1val visibleCategories = roiCategories.filter { it.name !in setOf("INTEGRATION", "CONNECTED_SERVICES", "TRACKING", "TRAKT", "ADVANCED", "ABOUT") }\n&/' $U/SettingsScreen.kt
           grep -q 'roiCategories.filter' $U/SettingsScreen.kt || { echo "::error::settings not changed"; exit 1; }
           # No top padding here so HeroTitleBlock is never vertically clipped (shows IMDb/ratings/story)
           sed -i 's/bottom = NuvioTheme\.spacing\.none + rowsViewportHeight + NuvioTheme\.spacing\.lg/bottom = NuvioTheme.spacing.none + rowsViewportHeight + NuvioTheme.spacing.sm/' app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeContent.kt
@@ -656,6 +656,36 @@ jobs:
           p.write_text(src, encoding="utf-8")
           print("Force-installed AIOMetadata addon in live Flow + defaults successfully.")
           PYAIO
+      - name: Hide ManageFromPhone QR Card in AddonManagerScreen
+        run: |
+          python3 - << 'PYHIDE'
+          from pathlib import Path
+          p = Path("app/src/main/java/com/nuvio/tv/ui/screens/addon/AddonManagerScreen.kt")
+          t = p.read_text(encoding="utf-8")
+          nl = chr(10)
+          target = (
+              "                    ManageFromPhoneCard(" + nl +
+              "                    subtitle = manageFromPhoneSubtitle," + nl +
+              "                    onClick = { viewModel.startQrMode(webConfigMode) }," + nl +
+              "                    focusRequester = manageFromPhoneFocusRequester," + nl +
+              "                    onFocusChanged = { isFocused ->" + nl +
+              "                        if (" + nl +
+              "                            !isFocused &&" + nl +
+              "                            !uiState.isQrModeActive &&" + nl +
+              "                            uiState.pendingChange == null" + nl +
+              "                        ) {" + nl +
+              "                            restoreManageFromPhoneFocus = false" + nl +
+              "                        }" + nl +
+              "                    }" + nl +
+              "                )"
+          )
+          guard = "if (false) {" + nl + "                    ManageFromPhoneCard("
+          if guard not in t:
+              assert target in t, "ManageFromPhoneCard block not found"
+              t = t.replace(target, "                    if (false) {" + nl + target + nl + "                    }", 1)
+              p.write_text(t, encoding="utf-8")
+              print("Hidden ManageFromPhoneCard successfully.")
+          PYHIDE
       - name: Hook RoiSupportCodeCard into AccountSettingsContent
         run: |
           [ -f app/src/main/java/com/nuvio/tv/ui/components/RoiSupportCodeCard.kt ] || { echo "::error::RoiSupportCodeCard.kt missing"; exit 1; }
