@@ -338,10 +338,15 @@
             <label for="aLabel">الاسم الظاهر <span class="muted" style="font-weight:400;">(اختياري — يجلب اسم الإضافة تلقائياً)</span></label>
             <input id="aLabel" type="text" placeholder="اتركه فاضي يجيب الاسم من الإضافة تلقائياً" />
             <label for="aType">النوع</label>
-            <select id="aType">
+            <select id="aType" onchange="onAddonTypeChange()">
               <option value="addon">إضافة (Stremio / manifest.json)</option>
-              <option value="iptv">بث مباشر وقنوات (M3U / Xtream)</option>
+              <option value="iptv">بث مباشر وقنوات (M3U / Xtream) — شاشة البث المباشر</option>
             </select>
+            <div id="iptvQrWrap" class="hidden">
+              <label for="aQrCode">رمز شاشة البث المباشر (اللي تحت الباركود)</label>
+              <input id="aQrCode" type="text" placeholder="مثال: 91EF0644" class="code-mono" />
+              <div class="muted" style="font-size:11.5px;margin-top:4px;">يتفعّل مباشرة في شاشة البث المباشر بدون الصفحة الرئيسية.</div>
+            </div>
             <label for="aUrl">الرابط</label>
             <input id="aUrl" type="url" placeholder="https://..." />
             <button type="button" class="btn btn-primary no-print" style="margin-top:12px;" onclick="pushAddon()">إرسال الإضافة للعميل</button>
@@ -840,24 +845,81 @@
       }
     }
 
+    function onAddonTypeChange() {
+      const isIptv = document.getElementById("aType").value === "iptv";
+      document.getElementById("iptvQrWrap").classList.toggle("hidden", !isIptv);
+    }
+
     async function pushAddon() {
       let label = document.getElementById("aLabel").value.trim();
-      let addonType = document.getElementById("aType").value;
-      const url = document.getElementById("aUrl").value.trim();
+      const addonType = document.getElementById("aType").value;
+      let url = document.getElementById("aUrl").value.trim();
+      const qrCode = (document.getElementById("aQrCode").value || "").trim().toUpperCase();
       const msg = document.getElementById("pushMsg");
       if (!currentCode || !url) { msg.className = "err"; msg.textContent = "أدخل الرابط أولاً."; return; }
-      if (addonType === "iptv" && (url.toLowerCase().includes("manifest.json") || url.toLowerCase().startsWith("stremio://"))) {
-        addonType = "addon";
-        document.getElementById("aType").value = "addon";
+
+      // Option 2: Activate directly on the TV Live TV QR screen (same flow as iptv.html)
+      if (addonType === "iptv") {
+        if (!qrCode) {
+          msg.className = "err";
+          msg.textContent = "أدخل رمز شاشة البث المباشر (اللي ظاهر تحت الباركود في التلفزيون، مثل 91EF0644).";
+          return;
+        }
+        if (url.startsWith("stremio://")) url = "https://" + url.slice("stremio://".length);
+        if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+        const isPlaylist = /\.(m3u8?|ts)(\?|$)/i.test(url) || url.toLowerCase().includes("get.php");
+        const finalUrl = url.startsWith("roi-addon:")
+          ? url
+          : (!isPlaylist && !url.toLowerCase().includes("manifest.json")
+              ? "roi-addon:" + url.replace(/\/+$/, "") + "/manifest.json"
+              : (url.toLowerCase().includes("manifest.json") ? "roi-addon:" + url : url));
+
+        if (!label) {
+          const info = url.toLowerCase().includes("manifest.json") ? await fetchManifestInfo(url) : null;
+          label = (info && info.name) ? info.name : fallbackHostName(url);
+        }
+        msg.className = "muted";
+        msg.textContent = "جاري تفعيل البث المباشر على شاشة التلفزيون...";
+        try {
+          const qrRes = await fetch(`${SB_URL}/rest/v1/rpc/roi_submit_iptv_qr`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "apikey": SB_ANON,
+              "Authorization": `Bearer ${SB_ANON}`
+            },
+            body: JSON.stringify({ p_code: qrCode, p_m3u_url: finalUrl })
+          });
+          if (!qrRes.ok) {
+            const errText = await qrRes.text();
+            throw new Error(errText || `HTTP ${qrRes.status}`);
+          }
+          try {
+            await rpc("roi_admin_push_addon", { p_code: currentCode, p_label: label, p_addon_type: "iptv", p_url: url });
+          } catch {}
+          document.getElementById("aLabel").value = "";
+          document.getElementById("aUrl").value = "";
+          document.getElementById("aQrCode").value = "";
+          msg.className = "ok";
+          msg.textContent = "تم تفعيل البث المباشر على الشاشة مباشرة ✓";
+          await openByCode(currentCode);
+          await loadDashboard();
+        } catch (e) {
+          msg.className = "err";
+          msg.textContent = "تعذّر التفعيل على الشاشة: " + e.message;
+        }
+        return;
       }
+
+      // Option 1: Normal Stremio addon (home screen / public.addons)
       if (!label) {
         msg.className = "muted";
         msg.textContent = "جاري جلب اسم الإضافة تلقائياً...";
-        const info = addonType === "addon" ? await fetchManifestInfo(url) : null;
+        const info = await fetchManifestInfo(url);
         label = (info && info.name) ? info.name : fallbackHostName(url);
       }
       try {
-        await rpc("roi_admin_push_addon", { p_code: currentCode, p_label: label, p_addon_type: addonType, p_url: url });
+        await rpc("roi_admin_push_addon", { p_code: currentCode, p_label: label, p_addon_type: "addon", p_url: url });
         document.getElementById("aLabel").value = "";
         document.getElementById("aUrl").value = "";
         msg.className = "ok";
