@@ -342,10 +342,10 @@
               <option value="addon">إضافة (Stremio / manifest.json)</option>
               <option value="iptv">بث مباشر وقنوات (M3U / Xtream) — شاشة البث المباشر</option>
             </select>
-            <div id="iptvQrWrap" class="hidden">
-              <label for="aQrCode">رمز شاشة البث المباشر (اللي تحت الباركود)</label>
-              <input id="aQrCode" type="text" placeholder="مثال: 91EF0644" class="code-mono" />
-              <div class="muted" style="font-size:11.5px;margin-top:4px;">يتفعّل مباشرة في شاشة البث المباشر بدون الصفحة الرئيسية.</div>
+            <div id="iptvProfileWrap" class="hidden">
+              <label for="aProfileTarget">البروفايل المستهدف</label>
+              <select id="aProfileTarget"></select>
+              <div class="muted" style="font-size:11.5px;margin-top:4px;">يتفعّل مباشرة داخل شاشة البث المباشر للبروفايل المختار بدون رمز باركود.</div>
             </div>
             <label for="aUrl">الرابط</label>
             <input id="aUrl" type="url" placeholder="https://..." />
@@ -403,6 +403,7 @@
     let selectedProfileKey = null;
     let currentAppAddons = [];
     let currentPushedAddons = [];
+    let currentProfileIptv = [];
 
     function fmtDate(iso) {
       if (!iso) return "—";
@@ -534,6 +535,7 @@
         document.getElementById("dNote").value = d.admin_note || "";
         document.getElementById("pushMsg").textContent = "";
         document.getElementById("noteMsg").textContent = "";
+        populateIptvProfileSelect(currentProfiles);
         renderProfiles(currentProfiles);
         renderRecentWatches();
         if (currentWatches[0]) resolveTopWatchTitle(currentWatches[0]);
@@ -543,6 +545,12 @@
           return sa - sb;
         });
         currentPushedAddons = [...(d.addons || [])];
+        try {
+          const pitv = await rpc("roi_admin_get_profile_iptv", { p_code: currentCode });
+          currentProfileIptv = Array.isArray(pitv) ? pitv : [];
+        } catch {
+          currentProfileIptv = [];
+        }
         renderAllAddons(currentAppAddons, currentPushedAddons);
         document.getElementById("detailCard").classList.remove("hidden");
         document.getElementById("detailCard").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -771,9 +779,23 @@
 
     function renderAllAddons(appList, pushedList) {
       const box = document.getElementById("dAllAddons");
+      const profileIptvRows = (currentProfileIptv || []).map(p => {
+        const pr = currentProfiles.find(x => Number(x.profile_index) === Number(p.profile_index));
+        const pName = pr ? (pr.name || `ملف #${p.profile_index}`) : `ملف #${p.profile_index}`;
+        return {
+          source: "profile_iptv",
+          appIdx: -1,
+          id: String(p.profile_index),
+          name: (p.label || "").trim() || `IPTV — ${pName}`,
+          url: p.url || "",
+          enabled: true,
+          tag: `بث مباشر (${pName})`
+        };
+      });
       const merged = [
         ...appList.map((a, appIdx) => ({ source: "app", appIdx, id: String(a.id), name: (a.name || "").trim(), url: a.url || "", enabled: a.enabled !== false, tag: a.enabled !== false ? "مفعّلة" : "معطّلة" })),
-        ...pushedList.map(a => ({ source: "pushed", appIdx: -1, id: String(a.id), name: (a.label || "").trim(), url: a.url || "", enabled: a.active !== false, tag: a.addon_type === "iptv" ? "بث مباشر (لوحة فقط)" : "مرسلة" }))
+        ...profileIptvRows,
+        ...pushedList.map(a => ({ source: "pushed", appIdx: -1, id: String(a.id), name: (a.label || "").trim(), url: a.url || "", enabled: a.active !== false, tag: a.addon_type === "iptv" ? "بث مباشر (قديم)" : "مرسلة" }))
       ];
       if (!merged.length) {
         box.innerHTML = `<div class="muted">لا توجد إضافات في هذا الحساب بعد.</div>`;
@@ -845,26 +867,33 @@
       }
     }
 
+    function populateIptvProfileSelect(list) {
+      const sel = document.getElementById("aProfileTarget");
+      if (!sel) return;
+      const opts = (list || []).map(pr => {
+        const idx = Number(pr.profile_index);
+        const nm = (pr.name || `ملف #${idx}`).trim();
+        return `<option value="${idx}">${escapeHtml(nm)}${idx === 1 ? " (الأساسي)" : ` (ملف #${idx})`}</option>`;
+      });
+      opts.push(`<option value="0">كل البروفايلات</option>`);
+      sel.innerHTML = opts.length > 1 ? opts.join("") : `<option value="1">الملف الأساسي (#1)</option><option value="0">كل البروفايلات</option>`;
+    }
+
     function onAddonTypeChange() {
       const isIptv = document.getElementById("aType").value === "iptv";
-      document.getElementById("iptvQrWrap").classList.toggle("hidden", !isIptv);
+      document.getElementById("iptvProfileWrap").classList.toggle("hidden", !isIptv);
     }
 
     async function pushAddon() {
       let label = document.getElementById("aLabel").value.trim();
       const addonType = document.getElementById("aType").value;
       let url = document.getElementById("aUrl").value.trim();
-      const qrCode = (document.getElementById("aQrCode").value || "").trim().toUpperCase();
       const msg = document.getElementById("pushMsg");
       if (!currentCode || !url) { msg.className = "err"; msg.textContent = "أدخل الرابط أولاً."; return; }
 
-      // Option 2: Activate directly on the TV Live TV QR screen (same flow as iptv.html)
+      // Option 2: Assign Live TV / IPTV directly per profile (NO QR code needed)
       if (addonType === "iptv") {
-        if (!qrCode) {
-          msg.className = "err";
-          msg.textContent = "أدخل رمز شاشة البث المباشر (اللي ظاهر تحت الباركود في التلفزيون، مثل 91EF0644).";
-          return;
-        }
+        const pIdx = Number(document.getElementById("aProfileTarget").value || 1);
         if (url.startsWith("stremio://")) url = "https://" + url.slice("stremio://".length);
         if (!/^https?:\/\//i.test(url)) url = "https://" + url;
         const isPlaylist = /\.(m3u8?|ts)(\?|$)/i.test(url) || url.toLowerCase().includes("get.php");
@@ -879,34 +908,25 @@
           label = (info && info.name) ? info.name : fallbackHostName(url);
         }
         msg.className = "muted";
-        msg.textContent = "جاري تفعيل البث المباشر على شاشة التلفزيون...";
+        msg.textContent = "جاري حفظ البث المباشر للبروفايل...";
         try {
-          const qrRes = await fetch(`${SB_URL}/rest/v1/rpc/roi_submit_iptv_qr`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "apikey": SB_ANON,
-              "Authorization": `Bearer ${SB_ANON}`
-            },
-            body: JSON.stringify({ p_code: qrCode, p_m3u_url: finalUrl })
+          await rpc("roi_admin_set_profile_iptv", {
+            p_code: currentCode,
+            p_profile_index: pIdx,
+            p_url: finalUrl,
+            p_label: label
           });
-          if (!qrRes.ok) {
-            const errText = await qrRes.text();
-            throw new Error(errText || `HTTP ${qrRes.status}`);
-          }
-          try {
-            await rpc("roi_admin_push_addon", { p_code: currentCode, p_label: label, p_addon_type: "iptv", p_url: url });
-          } catch {}
           document.getElementById("aLabel").value = "";
           document.getElementById("aUrl").value = "";
-          document.getElementById("aQrCode").value = "";
           msg.className = "ok";
-          msg.textContent = "تم تفعيل البث المباشر على الشاشة مباشرة ✓";
+          msg.textContent = pIdx === 0
+            ? "تم تفعيل البث المباشر لكل البروفايلات ✓"
+            : `تم تفعيل البث المباشر للملف #${pIdx} ✓ (يظهر أول ما يفتح البث المباشر)`;
           await openByCode(currentCode);
           await loadDashboard();
         } catch (e) {
           msg.className = "err";
-          msg.textContent = "تعذّر التفعيل على الشاشة: " + e.message;
+          msg.textContent = "تعذّر التفعيل: " + e.message;
         }
         return;
       }
@@ -935,8 +955,12 @@
     async function deleteAnyAddon(source, id) {
       if (!confirm("تأكيد حذف هذه الإضافة من الحساب؟")) return;
       try {
-        const fn = source === "app" ? "roi_admin_delete_app_addon" : "roi_admin_delete_addon";
-        await rpc(fn, { p_id: id });
+        if (source === "profile_iptv") {
+          await rpc("roi_admin_delete_profile_iptv", { p_code: currentCode, p_profile_index: Number(id) });
+        } else {
+          const fn = source === "app" ? "roi_admin_delete_app_addon" : "roi_admin_delete_addon";
+          await rpc(fn, { p_id: id });
+        }
         await openByCode(currentCode);
         await loadDashboard();
       } catch (e) { alert(e.message); }
