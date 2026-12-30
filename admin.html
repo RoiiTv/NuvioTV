@@ -96,6 +96,9 @@
     .chip.ok { background: rgba(58, 210, 159, 0.16); border-color: rgba(58, 210, 159, 0.45); color: var(--ok); }
     .chip.off { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.2); color: var(--muted); }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .btn-icon { padding: 6px 9px; font-size: 12px; line-height: 1; min-width: 30px; }
+    .btn-icon:disabled { opacity: 0.35; cursor: not-allowed; }
+    .addon-actions { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
     .addon-item {
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
       padding: 10px 12px; border-radius: 10px; background: var(--row); border: 1px solid var(--border);
@@ -393,6 +396,8 @@
     let currentProfiles = [];
     let currentWatches = [];
     let selectedProfileKey = null;
+    let currentAppAddons = [];
+    let currentPushedAddons = [];
 
     function fmtDate(iso) {
       if (!iso) return "—";
@@ -527,7 +532,13 @@
         renderProfiles(currentProfiles);
         renderRecentWatches();
         if (currentWatches[0]) resolveTopWatchTitle(currentWatches[0]);
-        renderAllAddons(d.app_addons || [], d.addons || []);
+        currentAppAddons = [...(d.app_addons || [])].sort((a, b) => {
+          const sa = a.sort_order != null ? Number(a.sort_order) : 999999;
+          const sb = b.sort_order != null ? Number(b.sort_order) : 999999;
+          return sa - sb;
+        });
+        currentPushedAddons = [...(d.addons || [])];
+        renderAllAddons(currentAppAddons, currentPushedAddons);
         document.getElementById("detailCard").classList.remove("hidden");
         document.getElementById("detailCard").scrollIntoView({ behavior: "smooth", block: "start" });
       } catch (e) {
@@ -756,8 +767,8 @@
     function renderAllAddons(appList, pushedList) {
       const box = document.getElementById("dAllAddons");
       const merged = [
-        ...appList.map(a => ({ source: "app", id: String(a.id), name: (a.name || "").trim(), url: a.url || "", enabled: a.enabled !== false, tag: a.enabled !== false ? "مفعّلة" : "معطّلة" })),
-        ...pushedList.map(a => ({ source: "pushed", id: String(a.id), name: (a.label || "").trim(), url: a.url || "", enabled: a.active !== false, tag: a.addon_type === "iptv" ? "بث مباشر" : "مرسلة" }))
+        ...appList.map((a, appIdx) => ({ source: "app", appIdx, id: String(a.id), name: (a.name || "").trim(), url: a.url || "", enabled: a.enabled !== false, tag: a.enabled !== false ? "مفعّلة" : "معطّلة" })),
+        ...pushedList.map(a => ({ source: "pushed", appIdx: -1, id: String(a.id), name: (a.label || "").trim(), url: a.url || "", enabled: a.active !== false, tag: a.addon_type === "iptv" ? "بث مباشر (لوحة فقط)" : "مرسلة" }))
       ];
       if (!merged.length) {
         box.innerHTML = `<div class="muted">لا توجد إضافات في هذا الحساب بعد.</div>`;
@@ -768,6 +779,10 @@
         const cached = mUrl ? manifestCache[mUrl] : null;
         const initialName = a.name || (cached && cached.name) || (a.source === "app" ? "جاري جلب الاسم..." : "إضافة بدون اسم");
         const ver = (!a.name && cached && cached.version) ? ` <span class="muted" style="font-size:11px;">v${escapeHtml(cached.version)}</span>` : "";
+        const moveBtns = a.source === "app"
+          ? `<button type="button" class="btn btn-icon no-print" title="رفع للأعلى" ${a.appIdx === 0 ? "disabled" : ""} onclick="moveAppAddon(${a.appIdx}, -1)">▲</button>
+             <button type="button" class="btn btn-icon no-print" title="إنزال للأسفل" ${a.appIdx === appList.length - 1 ? "disabled" : ""} onclick="moveAppAddon(${a.appIdx}, 1)">▼</button>`
+          : "";
         return `
           <div class="addon-item">
             <div style="min-width:0;flex:1;">
@@ -775,7 +790,10 @@
               <span class="chip ${a.enabled ? "ok" : "off"}" style="margin-right:6px;">${escapeHtml(a.tag)}</span>
               <div class="muted" style="word-break:break-all;">${escapeHtml(a.url)}</div>
             </div>
-            <button type="button" class="btn btn-danger no-print" onclick="deleteAnyAddon('${a.source}', '${escapeHtml(a.id)}')">حذف</button>
+            <div class="addon-actions no-print">
+              ${moveBtns}
+              <button type="button" class="btn btn-danger" onclick="deleteAnyAddon('${a.source}', '${escapeHtml(a.id)}')">حذف</button>
+            </div>
           </div>
         `;
       }).join("");
@@ -794,12 +812,44 @@
       });
     }
 
+    async function moveAppAddon(idx, delta) {
+      const target = idx + delta;
+      if (target < 0 || target >= currentAppAddons.length) return;
+      const msg = document.getElementById("pushMsg");
+      const prev = [...currentAppAddons];
+      const next = [...currentAppAddons];
+      const tmp = next[idx];
+      next[idx] = next[target];
+      next[target] = tmp;
+      next.forEach((a, i) => { a.sort_order = i; });
+      currentAppAddons = next;
+      renderAllAddons(currentAppAddons, currentPushedAddons);
+      try {
+        await rpc("roi_admin_reorder_app_addons", {
+          p_code: currentCode,
+          p_addon_ids: currentAppAddons.map(a => String(a.id))
+        });
+        if (msg) {
+          msg.className = "ok";
+          msg.textContent = "تم تحديث ترتيب الإضافات ✓ (يظهر في الشاشة بعد التحديث)";
+        }
+      } catch (e) {
+        currentAppAddons = prev;
+        renderAllAddons(currentAppAddons, currentPushedAddons);
+        alert("تعذّر حفظ الترتيب: " + e.message);
+      }
+    }
+
     async function pushAddon() {
       let label = document.getElementById("aLabel").value.trim();
-      const addonType = document.getElementById("aType").value;
+      let addonType = document.getElementById("aType").value;
       const url = document.getElementById("aUrl").value.trim();
       const msg = document.getElementById("pushMsg");
       if (!currentCode || !url) { msg.className = "err"; msg.textContent = "أدخل الرابط أولاً."; return; }
+      if (addonType === "iptv" && (url.toLowerCase().includes("manifest.json") || url.toLowerCase().startsWith("stremio://"))) {
+        addonType = "addon";
+        document.getElementById("aType").value = "addon";
+      }
       if (!label) {
         msg.className = "muted";
         msg.textContent = "جاري جلب اسم الإضافة تلقائياً...";
