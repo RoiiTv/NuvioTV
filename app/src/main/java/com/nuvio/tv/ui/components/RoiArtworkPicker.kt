@@ -73,33 +73,60 @@ object RoiArtworkPrefs {
     private const val PREFS_NAME = "roi_custom_artwork"
     val version = mutableIntStateOf(0)
 
-    fun load(context: Context, metaId: String): RoiCustomArtwork {
+    private fun titleKey(title: String?): String? {
+        if (title.isNullOrBlank()) return null
+        val cleaned = title.trim().lowercase()
+            .replace(Regex("[\\p{Punct}\\s]+"), " ")
+            .trim()
+        return if (cleaned.length >= 2) cleaned else null
+    }
+
+    fun load(context: Context, metaId: String, metaName: String? = null): RoiCustomArtwork {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val tKey = titleKey(metaName)
         val poster = prefs.getString("poster_$metaId", null)?.takeIf { it.isNotBlank() }
+            ?: tKey?.let { prefs.getString("poster_title_$it", null)?.takeIf { s -> s.isNotBlank() } }
         val backdrop = prefs.getString("backdrop_$metaId", null)?.takeIf { it.isNotBlank() }
+            ?: tKey?.let { prefs.getString("backdrop_title_$it", null)?.takeIf { s -> s.isNotBlank() } }
         return RoiCustomArtwork(
             posterUrl = poster,
             backdropUrl = backdrop
         )
     }
 
-    fun save(context: Context, metaId: String, artwork: RoiCustomArtwork) {
+    fun save(context: Context, metaId: String, artwork: RoiCustomArtwork, metaName: String? = null) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val tKey = titleKey(metaName)
         prefs.edit().apply {
-            if (artwork.posterUrl.isNullOrBlank()) remove("poster_$metaId")
-            else putString("poster_$metaId", artwork.posterUrl)
-            if (artwork.backdropUrl.isNullOrBlank()) remove("backdrop_$metaId")
-            else putString("backdrop_$metaId", artwork.backdropUrl)
+            if (artwork.posterUrl.isNullOrBlank()) {
+                remove("poster_$metaId")
+                tKey?.let { remove("poster_title_$it") }
+            } else {
+                putString("poster_$metaId", artwork.posterUrl)
+                tKey?.let { putString("poster_title_$it", artwork.posterUrl) }
+            }
+            if (artwork.backdropUrl.isNullOrBlank()) {
+                remove("backdrop_$metaId")
+                tKey?.let { remove("backdrop_title_$it") }
+            } else {
+                putString("backdrop_$metaId", artwork.backdropUrl)
+                tKey?.let { putString("backdrop_title_$it", artwork.backdropUrl) }
+            }
         }.apply()
         version.intValue += 1
     }
 
-    fun clear(context: Context, metaId: String) {
+    fun clear(context: Context, metaId: String, metaName: String? = null) {
+        val tKey = titleKey(metaName)
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .remove("poster_$metaId")
-            .remove("backdrop_$metaId")
-            .apply()
+            .edit().apply {
+                remove("poster_$metaId")
+                remove("backdrop_$metaId")
+                tKey?.let {
+                    remove("poster_title_$it")
+                    remove("backdrop_title_$it")
+                }
+            }.apply()
         version.intValue += 1
     }
 }
@@ -210,11 +237,6 @@ fun RoiFloatingPosterCard(
             .width(122.dp)
             .aspectRatio(0.67f)
             .clip(shape)
-            .border(
-                width = 1.5.dp,
-                color = Color(0xE60A0A0E),
-                shape = shape
-            )
             .clickable(onClick = onClick)
     ) {
         AsyncImage(
@@ -233,6 +255,7 @@ fun RoiFloatingPosterCard(
 fun RoiArtworkPickerDialog(
     metaId: String,
     isSeries: Boolean,
+    metaName: String? = null,
     defaultPoster: String?,
     defaultBackdrop: String?,
     currentArtwork: RoiCustomArtwork,
@@ -335,7 +358,7 @@ fun RoiArtworkPickerDialog(
                                     label = "إعادة الافتراضي",
                                     selected = false,
                                     onClick = {
-                                        RoiArtworkPrefs.clear(context, metaId)
+                                        RoiArtworkPrefs.clear(context, metaId, metaName)
                                         previewPoster = defaultPoster
                                         onArtworkChanged(RoiCustomArtwork())
                                     }
@@ -397,7 +420,7 @@ fun RoiArtworkPickerDialog(
                                                 onFocused = { previewPoster = url },
                                                 onClick = {
                                                     val updated = currentArtwork.copy(posterUrl = url)
-                                                    RoiArtworkPrefs.save(context, metaId, updated)
+                                                    RoiArtworkPrefs.save(context, metaId, updated, metaName)
                                                     previewPoster = url
                                                     onArtworkChanged(updated)
                                                     onDismiss()
@@ -425,7 +448,7 @@ fun RoiArtworkPickerDialog(
                                                 onFocused = {},
                                                 onClick = {
                                                     val updated = currentArtwork.copy(backdropUrl = url)
-                                                    RoiArtworkPrefs.save(context, metaId, updated)
+                                                    RoiArtworkPrefs.save(context, metaId, updated, metaName)
                                                     onArtworkChanged(updated)
                                                     onDismiss()
                                                 }
@@ -463,8 +486,7 @@ fun RoiArtworkPickerDialog(
                                     .width(122.dp)
                                     .aspectRatio(0.67f)
                                     .clip(cardShape)
-                                    .border(1.5.dp, Color(0xE60A0A0E), cardShape)
-                            ) {
+                                                                ) {
                                 AsyncImage(
                                     model = ImageRequest.Builder(context)
                                         .data(shownPreview)
