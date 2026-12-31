@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.screens.detail
 
 import com.nuvio.tv.core.util.formatRuntimeMinutes
 import com.nuvio.tv.ui.theme.NuvioMotion
+import androidx.compose.material.icons.filled.MoreHoriz
 
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.AnimatedVisibility
@@ -125,6 +126,7 @@ fun HeroContentSection(
     onRateClick: () -> Unit = {},
     trailerAvailable: Boolean = false,
     onTrailerClick: () -> Unit = {},
+    onArtworkPickerClick: (() -> Unit)? = null,
     showRandomEpisodeButton: Boolean = false,
     episodeShuffle: com.nuvio.tv.domain.model.EpisodeShuffleSettings = com.nuvio.tv.domain.model.EpisodeShuffleSettings(),
     shuffleActionPending: Boolean = false,
@@ -370,6 +372,15 @@ fun HeroContentSection(
                                 ),
                                 onClick = { if (!shuffleActionPending) onRandomEpisodeClick() },
                                 focusRequester = randomEpisodeFocusRequester,
+                                onFocused = onHeroActionFocused
+                            )
+                        }
+
+                        if (onArtworkPickerClick != null) {
+                            ActionIconButton(
+                                icon = Icons.Default.MoreHoriz,
+                                contentDescription = "تغيير البوستر والخلفية",
+                                onClick = onArtworkPickerClick,
                                 onFocused = onHeroActionFocused
                             )
                         }
