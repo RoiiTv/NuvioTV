@@ -1,6 +1,7 @@
-package com.nuvio.tv.ui.components
+package [invalid URL]vio.tv.ui.components
 
 import android.content.Context
+import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,10 +22,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -37,8 +39,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -46,7 +51,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
@@ -124,7 +128,7 @@ private fun httpGetJson(urlString: String): JSONObject? {
 private suspend fun fetchTmdbArtwork(
     metaId: String,
     isSeries: Boolean
-): RoiTmdbArtworkResult = withContext(Dispatchers.IO) {
+): RoiTmdbArtworkResult = withContext([invalid URL]) {
     val apiKey = BuildConfig.TMDB_API_KEY
     if (apiKey.isBlank()) {
         return@withContext RoiTmdbArtworkResult(error = "مفتاح TMDB غير مهيأ")
@@ -194,21 +198,19 @@ fun RoiFloatingPosterCard(
     modifier: Modifier = Modifier
 ) {
     if (posterUrl.isNullOrBlank()) return
-    var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(14.dp)
 
+    // Mouse/touch clickable only so it NEVER traps TV remote D-pad focus
     Box(
         modifier = modifier
-            .width(126.dp)
+            .width(122.dp)
             .aspectRatio(0.67f)
             .clip(shape)
             .border(
-                width = if (focused) 2.5.dp else 1.5.dp,
-                color = if (focused) Color.White else Color.White.copy(alpha = 0.55f),
+                width = 1.5.dp,
+                color = Color(0xFFD8B4FE).copy(alpha = 0.7f),
                 shape = shape
             )
-            .onFocusChanged { focused = it.isFocused }
-            .focusable()
             .clickable(onClick = onClick)
     ) {
         AsyncImage(
@@ -241,22 +243,43 @@ fun RoiArtworkPickerDialog(
         mutableStateOf(currentArtwork.posterUrl ?: defaultPoster)
     }
 
+    val posterTabFocus = remember { FocusRequester() }
+    val firstPosterFocus = remember { FocusRequester() }
+    val firstBackdropFocus = remember { FocusRequester() }
+
     LaunchedEffect(metaId, isSeries) {
         loading = true
         result = fetchTmdbArtwork(metaId, isSeries)
         loading = false
     }
 
+    LaunchedEffect(loading, activeTab, result) {
+        if (!loading) {
+            runCatching {
+                when {
+                    activeTab == 0 && result.posters.isNotEmpty() -> firstPosterFocus.requestFocus()
+                    activeTab == 1 && result.backdrops.isNotEmpty() -> firstBackdropFocus.requestFocus()
+                    else -> posterTabFocus.requestFocus()
+                }
+            }
+        } else {
+            runCatching { posterTabFocus.requestFocus() }
+        }
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true
+        )
     ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.45f))
-                    .clickable(onClick = onDismiss)
+                    .background(Color(0xA60E071B))
                     .padding(horizontal = 36.dp, vertical = 28.dp)
             ) {
                 Row(
@@ -264,19 +287,18 @@ fun RoiArtworkPickerDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(24.dp)
                 ) {
-                    // Main rounded panel
+                    // Main rounded panel (translucent deep purple)
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(22.dp))
-                            .background(Color(0xE0254B87))
+                            .background(Color(0xEB261447))
                             .border(
-                                1.dp,
-                                Color.White.copy(alpha = 0.16f),
+                                1.2.dp,
+                                Color(0xFFC084FC).copy(alpha = 0.28f),
                                 RoundedCornerShape(22.dp)
                             )
-                            .clickable(enabled = false, onClick = {})
                             .padding(horizontal = 20.dp, vertical = 14.dp)
                     ) {
                         // Top handle
@@ -299,9 +321,9 @@ fun RoiArtworkPickerDialog(
                         ) {
                             Text(
                                 text = if (activeTab == 0) "اختر البوستر" else "اختر الخلفية",
+                                style = MaterialTheme.typography.headlineSmall,
                                 color = Color.White,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.SemiBold
                             )
 
                             if (currentArtwork.posterUrl != null || currentArtwork.backdropUrl != null) {
@@ -327,6 +349,7 @@ fun RoiArtworkPickerDialog(
                             RoiPickerTabPill(
                                 label = "البوستر",
                                 selected = activeTab == 0,
+                                modifier = Modifier.focusRequester(posterTabFocus),
                                 onClick = { activeTab = 0 }
                             )
                             RoiPickerTabPill(
@@ -347,7 +370,7 @@ fun RoiArtworkPickerDialog(
                             when {
                                 loading -> {
                                     CircularProgressIndicator(
-                                        color = Color.White,
+                                        color = Color(0xFFD8B4FE),
                                         modifier = Modifier.align(Alignment.Center)
                                     )
                                 }
@@ -360,20 +383,20 @@ fun RoiArtworkPickerDialog(
                                         verticalArrangement = Arrangement.spacedBy(10.dp),
                                         modifier = Modifier.fillMaxSize()
                                     ) {
-                                        items(result.posters) { url ->
+                                        itemsIndexed(result.posters) { index, url ->
                                             val isSelected = url == (currentArtwork.posterUrl ?: defaultPoster)
                                             RoiArtworkGridItem(
                                                 imageUrl = url,
                                                 aspectRatio = 0.67f,
                                                 isSelected = isSelected,
+                                                modifier = if (index == 0) Modifier.focusRequester(firstPosterFocus) else Modifier,
                                                 onFocused = { previewPoster = url },
                                                 onClick = {
-                                                    val updated = currentArtwork.copy(
-                                                        posterUrl = url
-                                                    )
-                                                    RoiArtworkPrefs.save(context, metaId, updated)
+                                                    val updated = currentArtwork.copy(posterUrl = url)
+                                                    [invalid URL](context, metaId, updated)
                                                     previewPoster = url
                                                     onArtworkChanged(updated)
+                                                    onDismiss()
                                                 }
                                             )
                                         }
@@ -388,17 +411,19 @@ fun RoiArtworkPickerDialog(
                                         verticalArrangement = Arrangement.spacedBy(12.dp),
                                         modifier = Modifier.fillMaxSize()
                                     ) {
-                                        items(result.backdrops) { url ->
+                                        itemsIndexed(result.backdrops) { index, url ->
                                             val isSelected = url == (currentArtwork.backdropUrl ?: defaultBackdrop)
                                             RoiArtworkGridItem(
                                                 imageUrl = url,
                                                 aspectRatio = 1.78f,
                                                 isSelected = isSelected,
+                                                modifier = if (index == 0) Modifier.focusRequester(firstBackdropFocus) else Modifier,
                                                 onFocused = {},
                                                 onClick = {
                                                     val updated = currentArtwork.copy(backdropUrl = url)
-                                                    RoiArtworkPrefs.save(context, metaId, updated)
+                                                    [invalid URL](context, metaId, updated)
                                                     onArtworkChanged(updated)
+                                                    onDismiss()
                                                 }
                                             )
                                         }
@@ -408,8 +433,8 @@ fun RoiArtworkPickerDialog(
                                 else -> {
                                     Text(
                                         text = result.error ?: "لا توجد صور متاحة",
+                                        style = MaterialTheme.typography.bodyMedium,
                                         color = Color.White.copy(alpha = 0.85f),
-                                        fontSize = 15.sp,
                                         textAlign = TextAlign.Center,
                                         modifier = Modifier.align(Alignment.Center)
                                     )
@@ -418,7 +443,7 @@ fun RoiArtworkPickerDialog(
                         }
                     }
 
-                    // Live preview poster on the side (matching TV screenshots)
+                    // Live preview poster on the side
                     Column(
                         modifier = Modifier
                             .fillMaxHeight()
@@ -431,10 +456,10 @@ fun RoiArtworkPickerDialog(
                             val cardShape = RoundedCornerShape(14.dp)
                             Box(
                                 modifier = Modifier
-                                    .width(126.dp)
+                                    .width(122.dp)
                                     .aspectRatio(0.67f)
                                     .clip(cardShape)
-                                    .border(1.5.dp, Color.White.copy(alpha = 0.65f), cardShape)
+                                    .border(1.5.dp, Color(0xFFD8B4FE).copy(alpha = 0.75f), cardShape)
                             ) {
                                 AsyncImage(
                                     model = ImageRequest.Builder(context)
@@ -454,30 +479,49 @@ fun RoiArtworkPickerDialog(
     }
 }
 
+private fun isSelectKeyEvent(event: androidx.compose.ui.input.key.KeyEvent): Boolean {
+    val native = event.nativeKeyEvent
+    if (native.action != AndroidKeyEvent.ACTION_UP) return false
+    return native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_CENTER ||
+        native.keyCode == AndroidKeyEvent.KEYCODE_ENTER ||
+        native.keyCode == AndroidKeyEvent.KEYCODE_NUMPAD_ENTER
+}
+
 @Composable
 private fun RoiPickerTabPill(
     label: String,
     selected: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
     val bg = when {
         selected -> Color.White
-        focused -> Color.White.copy(alpha = 0.22f)
+        focused -> Color(0xFFC084FC).copy(alpha = 0.35f)
         else -> Color.Transparent
     }
-    val fg = if (selected) Color(0xFF15294D) else Color.White
+    val fg = if (selected) Color(0xFF261447) else Color.White
     val border = BorderStroke(
-        width = if (focused) 2.dp else 1.2.dp,
-        color = if (selected || focused) Color.White else Color.White.copy(alpha = 0.55f)
+        width = if (focused) 2.5.dp else 1.2.dp,
+        color = when {
+            focused -> Color.White
+            selected -> Color.White
+            else -> Color(0xFFD8B4FE).copy(alpha = 0.55f)
+        }
     )
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .clip(CircleShape)
             .background(bg)
             .border(border, CircleShape)
             .onFocusChanged { focused = it.isFocused }
+            .onKeyEvent { keyEvent ->
+                if (isSelectKeyEvent(keyEvent)) {
+                    onClick()
+                    true
+                } else false
+            }
             .focusable()
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 7.dp),
@@ -485,9 +529,9 @@ private fun RoiPickerTabPill(
     ) {
         Text(
             text = label,
+            style = MaterialTheme.typography.labelLarge,
             color = fg,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.Medium
         )
     }
 }
@@ -497,6 +541,7 @@ private fun RoiArtworkGridItem(
     imageUrl: String,
     aspectRatio: Float,
     isSelected: Boolean,
+    modifier: Modifier = Modifier,
     onFocused: () -> Unit,
     onClick: () -> Unit
 ) {
@@ -504,7 +549,7 @@ private fun RoiArtworkGridItem(
     val shape = RoundedCornerShape(10.dp)
     val borderColor = when {
         focused -> Color.White
-        isSelected -> Color(0xFF93C5FD)
+        isSelected -> Color(0xFFD8B4FE)
         else -> Color.White.copy(alpha = 0.14f)
     }
     val borderWidth = when {
@@ -514,15 +559,21 @@ private fun RoiArtworkGridItem(
     }
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .aspectRatio(aspectRatio)
             .clip(shape)
-            .background(Color.Black.copy(alpha = 0.3f))
+            .background(Color.Black.copy(alpha = 0.35f))
             .border(borderWidth, borderColor, shape)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
+            }
+            .onKeyEvent { keyEvent ->
+                if (isSelectKeyEvent(keyEvent)) {
+                    onClick()
+                    true
+                } else false
             }
             .focusable()
             .clickable(onClick = onClick)
