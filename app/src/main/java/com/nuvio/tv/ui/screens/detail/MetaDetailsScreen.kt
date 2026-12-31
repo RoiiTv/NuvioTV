@@ -1,5 +1,9 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.ui.components.RoiArtworkPickerDialog
+import com.nuvio.tv.ui.components.RoiArtworkPrefs
+import com.nuvio.tv.ui.components.RoiFloatingPosterCard
+
 import com.nuvio.tv.core.tracking.providerId
 import com.nuvio.tv.ui.util.isRtlLayout
 import com.nuvio.tv.ui.components.LocalPlaybackAvailability
@@ -1597,6 +1601,12 @@ private fun MetaDetailsContent(
     val awaitingEntryEpisodeFocus = entryEpisodeFocusPending && entryFocusSeason != null
     var showHeroPlayOptionsDialog by rememberSaveable(meta.id) { mutableStateOf(false) }
     var showRatingDialog by rememberSaveable(meta.id) { mutableStateOf(false) }
+    var showArtworkPicker by rememberSaveable(meta.id) { mutableStateOf(false) }
+    val roiArtworkContext = LocalContext.current
+    var roiArtwork by remember(meta.id) {
+        mutableStateOf(RoiArtworkPrefs.load(roiArtworkContext, meta.id))
+    }
+    val roiEffectivePoster = roiArtwork.posterUrl ?: meta.poster
     val titleRatingMedia = remember(meta) { meta.ratingReference() }
     val titleRatingState by rememberRatingState(titleRatingMedia)
     var showSynopsisOverlay by rememberSaveable(meta.id) { mutableStateOf(false) }
@@ -2535,7 +2545,7 @@ private fun MetaDetailsContent(
     }
     val hasHeroBackdrop = !heroBackdropUrl.isNullOrBlank()
     val seedBackdropUrl = heroBackdropUrl?.takeIf { it.isNotBlank() }
-    val backdropDataUrl = meta.backdropUrl ?: meta.poster
+    val backdropDataUrl = roiArtwork.backdropUrl ?: meta.backdropUrl ?: meta.poster
     val shouldReuseSeedBackdrop = seedBackdropUrl != null && seedBackdropUrl == backdropDataUrl
     val shouldShowSeedBackdropUnderlay = seedBackdropUrl != null && !shouldReuseSeedBackdrop
     val heroBackdropRequest = remember(
@@ -2829,6 +2839,7 @@ private fun MetaDetailsContent(
                         showFullReleaseDate = showFullReleaseDate,
                         trailerAvailable = trailerButtonEnabled && !trailerUrl.isNullOrBlank(),
                         onTrailerClick = onTrailerButtonClick,
+                        onArtworkPickerClick = { showArtworkPicker = true },
                         showRandomEpisodeButton = showRandomEpisodeButton,
                         onRandomEpisodeClick = {
                             if (!episodeShuffle.enabled) {
@@ -3494,6 +3505,26 @@ private fun MetaDetailsContent(
             )
         }
 
+        RoiFloatingPosterCard(
+            posterUrl = roiEffectivePoster,
+            onClick = { showArtworkPicker = true },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 40.dp, bottom = 36.dp)
+        )
+
+        if (showArtworkPicker) {
+            RoiArtworkPickerDialog(
+                metaId = meta.id,
+                isSeries = isSeries,
+                defaultPoster = meta.poster,
+                defaultBackdrop = meta.backdropUrl,
+                currentArtwork = roiArtwork,
+                onArtworkChanged = { roiArtwork = it },
+                onDismiss = { showArtworkPicker = false }
+            )
+        }
+
         if (showRatingDialog && titleRatingState.isAvailable) {
             RatingDialog(
                 media = titleRatingMedia,
@@ -4008,7 +4039,7 @@ private fun PeopleSectionTabButton(
         Text(
             text = label,
             style = MaterialTheme.typography.titleLarge,
-            color = when {
+                        color = when {
                 isFocused -> NuvioTheme.colors.TextPrimary
                 selected -> NuvioTheme.colors.TextPrimary.copy(alpha = 0.92f)
                 else -> NuvioTheme.colors.TextPrimary.copy(alpha = 0.55f)
@@ -4017,4 +4048,3 @@ private fun PeopleSectionTabButton(
         )
     }
 }
-
