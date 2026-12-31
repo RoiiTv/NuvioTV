@@ -23,6 +23,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -3533,7 +3534,9 @@ private fun MetaDetailsContent(
                 onArtworkChanged = { roiArtwork = it },
                 onDismiss = {
                     showArtworkPicker = false
-                    heroPlayButtonFocusRequester.requestFocusAfterFrames()
+                    coroutineScope.launch {
+                        heroPlayButtonFocusRequester.requestFocusAfterFrames()
+                    }
                 }
             )
         }
@@ -4058,8 +4061,6 @@ private fun PeopleSectionTabButton(
                 else -> NuvioTheme.colors.TextPrimary.copy(alpha = 0.55f)
             },
             modifier = Modifier.padding(horizontal = NuvioTheme.spacing.xxs, vertical = NuvioTheme.spacing.xxs)
-               )
+        )
     }
 }
- 
-    
