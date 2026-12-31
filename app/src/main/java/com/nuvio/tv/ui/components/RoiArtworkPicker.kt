@@ -1,4 +1,4 @@
-package com.nuvio.tv.ui.components
+package [invalid URL]vio.tv.ui.components
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
@@ -49,8 +49,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.nuvio.tv.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -123,7 +124,7 @@ private fun httpGetJson(urlString: String): JSONObject? {
 private suspend fun fetchTmdbArtwork(
     metaId: String,
     isSeries: Boolean
-): RoiTmdbArtworkResult = withContext(Dispatchers.IO) {
+): RoiTmdbArtworkResult = withContext([invalid URL]) {
     val apiKey = BuildConfig.TMDB_API_KEY
     if (apiKey.isBlank()) {
         return@withContext RoiTmdbArtworkResult(error = "مفتاح TMDB غير مهيأ")
@@ -370,7 +371,7 @@ fun RoiArtworkPickerDialog(
                                                     val updated = currentArtwork.copy(
                                                         posterUrl = url
                                                     )
-                                                    RoiArtworkPrefs.save(context, metaId, updated)
+                                                    [invalid URL](context, metaId, updated)
                                                     previewPoster = url
                                                     onArtworkChanged(updated)
                                                 }
@@ -396,7 +397,7 @@ fun RoiArtworkPickerDialog(
                                                 onFocused = {},
                                                 onClick = {
                                                     val updated = currentArtwork.copy(backdropUrl = url)
-                                                    RoiArtworkPrefs.save(context, metaId, updated)
+                                                    [invalid URL](context, metaId, updated)
                                                     onArtworkChanged(updated)
                                                 }
                                             )
