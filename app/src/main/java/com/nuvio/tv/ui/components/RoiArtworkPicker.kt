@@ -1,4 +1,4 @@
-package [invalid URL]vio.tv.ui.components
+package com.nuvio.tv.ui.components
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
@@ -124,7 +124,7 @@ private fun httpGetJson(urlString: String): JSONObject? {
 private suspend fun fetchTmdbArtwork(
     metaId: String,
     isSeries: Boolean
-): RoiTmdbArtworkResult = withContext([invalid URL]) {
+): RoiTmdbArtworkResult = withContext(Dispatchers.IO) {
     val apiKey = BuildConfig.TMDB_API_KEY
     if (apiKey.isBlank()) {
         return@withContext RoiTmdbArtworkResult(error = "مفتاح TMDB غير مهيأ")
@@ -371,7 +371,7 @@ fun RoiArtworkPickerDialog(
                                                     val updated = currentArtwork.copy(
                                                         posterUrl = url
                                                     )
-                                                    [invalid URL](context, metaId, updated)
+                                                    RoiArtworkPrefs.save(context, metaId, updated)
                                                     previewPoster = url
                                                     onArtworkChanged(updated)
                                                 }
@@ -397,7 +397,7 @@ fun RoiArtworkPickerDialog(
                                                 onFocused = {},
                                                 onClick = {
                                                     val updated = currentArtwork.copy(backdropUrl = url)
-                                                    [invalid URL](context, metaId, updated)
+                                                    RoiArtworkPrefs.save(context, metaId, updated)
                                                     onArtworkChanged(updated)
                                                 }
                                             )
