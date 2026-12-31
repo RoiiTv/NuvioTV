@@ -1,7 +1,6 @@
 package com.nuvio.tv.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -105,7 +104,6 @@ fun RoiTopBar(
                 ),
                 scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
                 modifier = Modifier
-                    .clickable(onClick = onSwitchProfile)
                     .semantics {
                         role = Role.Button
                         contentDescription = activeProfileName
@@ -142,7 +140,6 @@ private fun RoiTopBarTab(
     Surface(
         onClick = onClick,
         modifier = modifier
-            .clickable(onClick = onClick)
             .semantics {
                 role = Role.Tab
                 selected = isSelected
