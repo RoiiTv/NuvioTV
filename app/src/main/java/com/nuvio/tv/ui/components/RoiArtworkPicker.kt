@@ -1,4 +1,4 @@
-package [invalid URL]vio.tv.ui.components
+package com.nuvio.tv.ui.components
 
 import android.content.Context
 import android.view.KeyEvent as AndroidKeyEvent
@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
@@ -128,7 +129,7 @@ private fun httpGetJson(urlString: String): JSONObject? {
 private suspend fun fetchTmdbArtwork(
     metaId: String,
     isSeries: Boolean
-): RoiTmdbArtworkResult = withContext([invalid URL]) {
+): RoiTmdbArtworkResult = withContext(Dispatchers.IO) {
     val apiKey = BuildConfig.TMDB_API_KEY
     if (apiKey.isBlank()) {
         return@withContext RoiTmdbArtworkResult(error = "مفتاح TMDB غير مهيأ")
@@ -393,7 +394,7 @@ fun RoiArtworkPickerDialog(
                                                 onFocused = { previewPoster = url },
                                                 onClick = {
                                                     val updated = currentArtwork.copy(posterUrl = url)
-                                                    [invalid URL](context, metaId, updated)
+                                                    RoiArtworkPrefs.save(context, metaId, updated)
                                                     previewPoster = url
                                                     onArtworkChanged(updated)
                                                     onDismiss()
@@ -421,7 +422,7 @@ fun RoiArtworkPickerDialog(
                                                 onFocused = {},
                                                 onClick = {
                                                     val updated = currentArtwork.copy(backdropUrl = url)
-                                                    [invalid URL](context, metaId, updated)
+                                                    RoiArtworkPrefs.save(context, metaId, updated)
                                                     onArtworkChanged(updated)
                                                     onDismiss()
                                                 }
