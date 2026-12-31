@@ -8,6 +8,7 @@ on:
       - "admin.html"
       - "iptv.html"
       - "profile.html"
+      - "web/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -34,6 +35,7 @@ jobs:
           for f in index.html admin.html iptv.html profile.html; do
             if [ -f "$f" ]; then cp "$f" _site/; fi
           done
+          if [ -d web ]; then cp -r web _site/web; fi
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
