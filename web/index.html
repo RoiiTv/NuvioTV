@@ -1,1 +1,843 @@
-Roi Web
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#8e52c4" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Roi" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Roi TV</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <style>
+    :root {
+      --bg: #0a0a0d;
+      --bg2: #120f1c;
+      --card: #171326;
+      --card2: #1f1933;
+      --violet: #8e52c4;
+      --violet-d: #724ba6;
+      --ring: #a975db;
+      --lav: #ede6f9;
+      --text: #f5f2fc;
+      --muted: #a69fb8;
+      --border: #2c2542;
+      --danger: #ff6e6e;
+      --ok: #5eead4;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bot: env(safe-area-inset-bottom, 0px);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      background: linear-gradient(180deg, #141021 0%, var(--bg) 36%, var(--bg) 100%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Arabic", "Segoe UI", Tahoma, sans-serif;
+      min-height: 100dvh;
+      overscroll-behavior-y: none;
+    }
+    button, input, select { font-family: inherit; }
+    .app {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: calc(12px + var(--safe-top)) 14px calc(86px + var(--safe-bot));
+    }
+    /* Header */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-icon {
+      width: 40px; height: 40px;
+      border-radius: 12px;
+      background: var(--lav);
+      color: var(--violet-d);
+      font-family: Georgia, "Times New Roman", serif;
+      font-weight: 700;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 18px rgba(142, 82, 196, 0.35);
+      flex-shrink: 0;
+    }
+    .brand-title { font-size: 18px; font-weight: 800; line-height: 1.1; }
+    .meta-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 4px;
+    }
+    .pill {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--card2);
+      border: 1px solid var(--border);
+      color: var(--lav);
+      white-space: nowrap;
+    }
+    .pill.clock { color: var(--ring); font-weight: 700; }
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 9px 14px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform .08s, border-color .15s, background .15s;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn.primary {
+      background: linear-gradient(135deg, var(--violet), var(--violet-d));
+      border-color: var(--ring);
+      color: #fff;
+    }
+    .btn.ghost { background: transparent; }
+    .btn.sm { padding: 6px 10px; font-size: 12px; border-radius: 10px; }
+
+    /* Install Banner */
+    .install-banner {
+      display: none;
+      background: rgba(142, 82, 196, 0.16);
+      border: 1px solid rgba(169, 117, 219, 0.45);
+      border-radius: 14px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--lav);
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .install-banner.show { display: flex; }
+
+    /* Cards */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .card h3 { margin: 0 0 8px; font-size: 15px; }
+    .muted { color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .input {
+      width: 100%;
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 12px;
+      font-size: 14px;
+      outline: none;
+      margin-bottom: 8px;
+    }
+    .input:focus { border-color: var(--ring); }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .row > .grow { flex: 1; min-width: 140px; }
+
+    /* Chips */
+    .chips {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      margin-bottom: 8px;
+      scrollbar-width: none;
+    }
+    .chips::-webkit-scrollbar { display: none; }
+    .chip {
+      flex-shrink: 0;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chip.active {
+      background: var(--violet);
+      border-color: var(--ring);
+      color: #fff;
+    }
+
+    /* Channels list */
+    .channels {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 10px;
+    }
+    .ch-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      cursor: pointer;
+      position: relative;
+    }
+    .ch-card:active { border-color: var(--ring); transform: scale(0.98); }
+    .ch-logo {
+      width: 100%; height: 64px;
+      object-fit: contain;
+      background: rgba(255,255,255,0.03);
+      border-radius: 10px;
+    }
+    .ch-name {
+      font-size: 13px;
+      font-weight: 700;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .ch-group { font-size: 11px; color: var(--muted); }
+    .fav-btn {
+      position: absolute; top: 8px; left: 8px;
+      width: 26px; height: 26px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: rgba(10,10,13,0.7);
+      color: var(--muted);
+      font-size: 13px;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+    }
+    .fav-btn.on { color: #fbbf24; border-color: #fbbf24; }
+
+    /* Player grid */
+    .player-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .player-opt {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      text-align: center;
+      cursor: pointer;
+    }
+    .player-opt.active {
+      border-color: var(--ring);
+      background: rgba(142, 82, 196, 0.2);
+    }
+    .player-opt .p-name { font-size: 14px; font-weight: 700; }
+    .player-opt .p-tag { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    /* Built-in player modal */
+    .modal-bg {
+      display: none;
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.88);
+      z-index: 100;
+      padding: calc(16px + var(--safe-top)) 14px calc(16px + var(--safe-bot));
+      flex-direction: column;
+      justify-content: center;
+      gap: 10px;
+    }
+    .modal-bg.show { display: flex; }
+    video {
+      width: 100%;
+      max-height: 60dvh;
+      background: #000;
+      border-radius: 14px;
+    }
+
+    /* Bottom nav */
+    .nav {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background: rgba(14, 11, 22, 0.94);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-around;
+      padding: 8px 6px calc(10px + var(--safe-bot));
+      z-index: 50;
+    }
+    .nav button {
+      background: none; border: none;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      padding: 4px 12px;
+      cursor: pointer;
+    }
+    .nav button .ico { font-size: 19px; line-height: 1; }
+    .nav button.active { color: var(--ring); }
+
+    .view { display: none; }
+    .view.active { display: block; }
+    .err { color: var(--danger); font-size: 12px; margin: 6px 0; }
+    .ok { color: var(--ok); font-size: 12px; margin: 6px 0; }
+    .empty { text-align: center; padding: 30px 12px; color: var(--muted); font-size: 13px; }
+    .badge-player {
+      display: inline-block;
+      font-size: 11px;
+      color: var(--lav);
+      background: rgba(142,82,196,0.22);
+      border: 1px solid rgba(169,117,219,0.4);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <div class="brand">
+        <div class="brand-icon">Roi</div>
+        <div>
+          <div class="brand-title">Roi TV</div>
+          <div class="meta-pills">
+            <span class="pill clock" id="clockPill">--:--</span>
+            <span class="pill" id="expPill" style="display:none;">انتهاء الاشتراك: --</span>
+          </div>
+        </div>
+      </div>
+      <span class="badge-player" id="activePlayerBadge">VidHub</span>
+    </div>
+
+    <!-- iOS Add to Home Screen tip -->
+    <div class="install-banner" id="installBanner">
+      <div>
+        <strong>ثبّته كـ تطبيق على الشاشة الرئيسية:</strong><br/>
+        اضغط زر <strong>المشاركة ↑</strong> تحت في النص ← <strong>إضافة إلى الشاشة الرئيسية</strong>.
+      </div>
+      <button class="btn sm ghost" onclick="dismissBanner()">إغلاق</button>
+    </div>
+
+    <!-- VIEW: CHANNELS -->
+    <section class="view active" id="view-channels">
+      <div class="row" style="margin-bottom:8px;">
+        <input class="input grow" id="searchInput" style="margin-bottom:0;" placeholder="ابحث عن قناة..." oninput="renderChannels()" />
+        <button class="btn sm" onclick="refreshChannels()">تحديث</button>
+      </div>
+      <div class="chips" id="catChips"></div>
+      <div id="channelsStatus" class="muted" style="margin-bottom:8px;"></div>
+      <div class="channels" id="channelsGrid"></div>
+    </section>
+
+    <!-- VIEW: PLAYER TEST -->
+    <section class="view" id="view-players">
+      <div class="card">
+        <h3>المشغّل الافتراضي للتشغيل</h3>
+        <div class="muted">اختَر المشغّل اللي يناسبك. لما تضغط على أي قناة أو ملف، يفتح فيه مباشرة.</div>
+        <div class="player-grid" id="playerGrid"></div>
+      </div>
+
+      <div class="card">
+        <h3>تجربة المشغّلات على رابط 4K / بث</h3>
+        <div class="muted" style="margin-bottom:8px;">الصق أي رابط مباشر (`.m3u8` / `.mp4` / `.mkv`) وجرّب كل مشغّل بضغطة وحدة عشان تختار الأفضل:</div>
+        <input class="input" id="testUrlInput" placeholder="https://example.com/movie-4k.mkv أو .m3u8" dir="ltr" />
+        <div class="row">
+          <button class="btn primary sm" onclick="launchExternal('vidhub', testUrl())">تجربة VidHub</button>
+          <button class="btn primary sm" onclick="launchExternal('infuse', testUrl())">تجربة Infuse</button>
+          <button class="btn sm" onclick="launchExternal('outplayer', testUrl())">تجربة Outplayer</button>
+          <button class="btn sm" onclick="launchExternal('vlc', testUrl())">تجربة VLC</button>
+          <button class="btn sm" onclick="openBuiltin(testUrl(), 'تجربة رابط')">مشغّل Safari</button>
+        </div>
+        <div id="testMsg" class="muted" style="margin-top:8px;"></div>
+      </div>
+    </section>
+
+    <!-- VIEW: SETTINGS / ACCOUNT -->
+    <section class="view" id="view-settings">
+      <div class="card" id="authCard">
+        <h3>حساب Roi (Supabase)</h3>
+        <div id="authState" class="muted" style="margin-bottom:8px;"></div>
+        <div id="authForm">
+          <input class="input" id="emailInput" type="email" placeholder="البريد الإلكتروني" dir="ltr" />
+          <input class="input" id="passInput" type="password" placeholder="كلمة المرور" dir="ltr" />
+          <div class="row">
+            <button class="btn primary" onclick="signIn()">تسجيل الدخول</button>
+            <button class="btn" onclick="signUp()">إنشاء حساب</button>
+          </div>
+        </div>
+        <div id="authLogged" style="display:none;">
+          <div class="row">
+            <button class="btn sm" onclick="syncFromSupabase()">مزامنة القنوات من الحساب</button>
+            <button class="btn sm ghost" onclick="signOut()">تسجيل الخروج</button>
+          </div>
+        </div>
+        <div id="authMsg"></div>
+      </div>
+
+      <div class="card">
+        <h3>رابط قائمة القنوات (M3U / Xtream)</h3>
+        <div class="muted" style="margin-bottom:8px;">تقدر تحط رابط `get.php` (Xtream) عشان يظهر تاريخ انتهاء الاشتراك تلقائيًا، أو أي رابط `M3U`.</div>
+        <input class="input" id="playlistInput" placeholder="http://server:port/get.php?username=...&password=..." dir="ltr" />
+        <div class="row">
+          <button class="btn primary" onclick="saveAndLoadPlaylist()">حفظ وتحميل القنوات</button>
+          <button class="btn ghost sm" onclick="clearPlaylist()">مسح</button>
+        </div>
+        <div id="playlistMsg"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Built-in Safari Player Modal -->
+  <div class="modal-bg" id="builtinModal">
+    <div class="row" style="justify-content:space-between;">
+      <strong id="builtinTitle">تشغيل مباشر</strong>
+      <button class="btn sm" onclick="closeBuiltin()">إغلاق</button>
+    </div>
+    <video id="builtinVideo" controls playsinline autoplay></video>
+    <div class="row">
+      <button class="btn sm primary" onclick="launchExternal(state.player, state.lastBuiltinUrl)">فتح في المشغّل المختار</button>
+      <button class="btn sm" onclick="launchExternal('infuse', state.lastBuiltinUrl)">Infuse</button>
+      <button class="btn sm" onclick="launchExternal('vidhub', state.lastBuiltinUrl)">VidHub</button>
+      <button class="btn sm" onclick="launchExternal('vlc', state.lastBuiltinUrl)">VLC</button>
+    </div>
+  </div>
+
+  <!-- Bottom Navigation -->
+  <nav class="nav">
+    <button class="active" data-tab="channels" onclick="switchTab('channels')">
+      <span class="ico">📺</span><span>القنوات</span>
+    </button>
+    <button data-tab="players" onclick="switchTab('players')">
+      <span class="ico">🎬</span><span>المشغّلات</span>
+    </button>
+    <button data-tab="settings" onclick="switchTab('settings')">
+      <span class="ico">⚙️</span><span>الحساب</span>
+    </button>
+  </nav>
+
+  <script>
+    const SB_URL = 'https://sxkxcxaxlotkuqysndll.supabase.co';
+    const SB_KEY = 'sb_publishable_HoYD4ILZo5Ut_ofHCgGe3A_0Jejngfd';
+
+    const PLAYERS = [
+      { id: 'vidhub', name: 'VidHub', tag: '4K مجاني وممتاز' },
+      { id: 'infuse', name: 'Infuse', tag: '4K HDR / Dolby Vision' },
+      { id: 'outplayer', name: 'Outplayer', tag: 'سريع وخفيف' },
+      { id: 'vlc', name: 'VLC', tag: 'مجاني واحتياطي' },
+      { id: 'builtin', name: 'Safari', tag: 'مدمج (HLS فقط)' }
+    ];
+
+    const state = {
+      player: localStorage.getItem('roi_player') || 'vidhub',
+      playlistUrl: localStorage.getItem('roi_playlist_url') || '',
+      expDate: localStorage.getItem('roi_exp_date') || '',
+      channels: JSON.parse(localStorage.getItem('roi_channels_cache') || '[]'),
+      favs: new Set(JSON.parse(localStorage.getItem('roi_favs') || '[]')),
+      cat: '__ALL__',
+      token: localStorage.getItem('roi_sb_token') || '',
+      email: localStorage.getItem('roi_sb_email') || '',
+      lastBuiltinUrl: ''
+    };
+
+    // Service Worker
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    // Live 12-hour local clock (device timezone automatically)
+    function updateClock() {
+      const now = new Date();
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const parts = new Intl.DateTimeFormat('en-US', {
+        hour: 'numeric', minute: '2-digit', hour12: true, timeZone: tz
+      }).formatToParts(now);
+      const h = parts.find(p => p.type === 'hour')?.value || '';
+      const m = parts.find(p => p.type === 'minute')?.value || '';
+      const dp = (parts.find(p => p.type === 'dayPeriod')?.value || '').toLowerCase();
+      const period = dp === 'am' ? 'ص' : 'م';
+      document.getElementById('clockPill').textContent = `${h}:${m} ${period}`;
+    }
+    updateClock();
+    setInterval(updateClock, 15000);
+
+    // Show Add-to-Home-Screen tip on iOS Safari when not standalone
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    if (isIos && !isStandalone && !localStorage.getItem('roi_hide_install')) {
+      document.getElementById('installBanner').classList.add('show');
+    }
+    function dismissBanner() {
+      document.getElementById('installBanner').classList.remove('show');
+      localStorage.setItem('roi_hide_install', '1');
+    }
+
+    function updateExpPill() {
+      const el = document.getElementById('expPill');
+      if (state.expDate) {
+        el.textContent = `انتهاء الاشتراك: ${state.expDate}`;
+        el.style.display = 'inline-block';
+      } else {
+        el.style.display = 'none';
+      }
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      document.getElementById(`view-${tab}`).classList.add('active');
+      document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    }
+
+    function renderPlayers() {
+      const grid = document.getElementById('playerGrid');
+      const cur = PLAYERS.find(p => p.id === state.player) || PLAYERS[0];
+      document.getElementById('activePlayerBadge').textContent = cur.name;
+      grid.innerHTML = PLAYERS.map(p => `
+        <div class="player-opt ${p.id === state.player ? 'active' : ''}" onclick="setPlayer('${p.id}')">
+          <div class="p-name">${p.name}</div>
+          <div class="p-tag">${p.tag}</div>
+        </div>
+      `).join('');
+    }
+    function setPlayer(id) {
+      state.player = id;
+      localStorage.setItem('roi_player', id);
+      renderPlayers();
+    }
+
+    function buildExternalScheme(player, url) {
+      const enc = encodeURIComponent(url);
+      switch (player) {
+        case 'vidhub': return `open-vidhub://x-callback-url/open?url=${enc}`;
+        case 'infuse': return `infuse://x-callback-url/play?url=${enc}`;
+        case 'outplayer': return `outplayer://${url}`;
+        case 'vlc': return `vlc-x-callback://x-callback-url/stream?url=${enc}`;
+        default: return url;
+      }
+    }
+
+    function launchExternal(player, url) {
+      if (!url || !url.trim()) {
+        const tm = document.getElementById('testMsg');
+        if (tm) tm.innerHTML = '<span class="err">حط رابط فيديو أولاً.</span>';
+        return;
+      }
+      const clean = url.trim();
+      if (player === 'builtin') {
+        openBuiltin(clean, 'تشغيل مباشر');
+        return;
+      }
+      const scheme = buildExternalScheme(player, clean);
+      window.location.href = scheme;
+    }
+
+    function testUrl() {
+      return document.getElementById('testUrlInput').value.trim();
+    }
+
+    function openBuiltin(url, title) {
+      state.lastBuiltinUrl = url;
+      document.getElementById('builtinTitle').textContent = title || 'تشغيل مباشر';
+      const v = document.getElementById('builtinVideo');
+      v.src = url;
+      document.getElementById('builtinModal').classList.add('show');
+      v.play().catch(() => {});
+    }
+    function closeBuiltin() {
+      const v = document.getElementById('builtinVideo');
+      v.pause();
+      v.removeAttribute('src');
+      v.load();
+      document.getElementById('builtinModal').classList.remove('show');
+    }
+
+    function normalizeAr(s) {
+      return (s || '').toLowerCase()
+        .replace(/[أإآٱ]/g, 'ا')
+        .replace(/ى/g, 'ي')
+        .replace(/ة/g, 'ه')
+        .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+        .trim();
+    }
+
+    function parseXtream(url) {
+      try {
+        if (!url.toLowerCase().includes('/get.php?')) return null;
+        const u = new URL(url);
+        const user = (u.searchParams.get('username') || '').trim();
+        const pass = u.searchParams.get('password') || '';
+        const fmt = (u.searchParams.get('output') || 'm3u8').toLowerCase() === 'ts' ? 'ts' : 'm3u8';
+        if (!user || !pass) return null;
+        return { host: `${u.protocol}//${u.host}`, user, pass, fmt };
+      } catch { return null; }
+    }
+
+    function formatExpEpoch(raw) {
+      const n = Number(raw);
+      if (!n || !Number.isFinite(n) || n <= 0) return '';
+      const d = new Date(n * 1000);
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      return `${dd}/${mm}/${d.getFullYear()}`;
+    }
+
+    function parseM3u(raw) {
+      const out = [];
+      const lines = raw.split(/\r?\n/);
+      let name = '', logo = '', group = 'عام';
+      for (let line of lines) {
+        line = line.trim();
+        if (!line) continue;
+        if (line.startsWith('#EXTINF:')) {
+          const comma = line.lastIndexOf(',');
+          name = comma > -1 ? line.slice(comma + 1).trim() : 'قناة';
+          logo = (line.match(/tvg-logo="([^"]+)"/) || [])[1] || '';
+          group = (line.match(/group-title="([^"]+)"/) || [])[1] || 'عام';
+        } else if (line.startsWith('http://') || line.startsWith('https://')) {
+          out.push({ name: name || `قناة ${out.length + 1}`, url: line, logo, group });
+          name = ''; logo = ''; group = 'عام';
+        }
+      }
+      return out;
+    }
+
+    async function loadPlaylist(url) {
+      const status = document.getElementById('channelsStatus');
+      const pMsg = document.getElementById('playlistMsg');
+      status.textContent = 'جاري تحميل القنوات...';
+      if (pMsg) pMsg.textContent = '';
+      try {
+        const xt = parseXtream(url);
+        let list = [];
+        let exp = '';
+        if (xt) {
+          const base = `${xt.host}/player_api.php?username=${encodeURIComponent(xt.user)}&password=${encodeURIComponent(xt.pass)}`;
+          // Expiration date
+          try {
+            const infoRes = await fetch(base);
+            if (infoRes.ok) {
+              const infoJson = await infoRes.json();
+              exp = formatExpEpoch(infoJson?.user_info?.exp_date);
+            }
+          } catch {}
+          // Categories + streams
+          try {
+            const [cRes, sRes] = await Promise.all([
+              fetch(`${base}&action=get_live_categories`),
+              fetch(`${base}&action=get_live_streams`)
+            ]);
+            const catsMap = {};
+            if (cRes.ok) {
+              const cArr = await cRes.json();
+              (cArr || []).forEach(c => { catsMap[String(c.category_id)] = c.category_name || 'عام'; });
+            }
+            if (sRes.ok) {
+              const sArr = await sRes.json();
+              list = (sArr || []).filter(s => s.stream_id).map(s => ({
+                name: (s.name || 'قناة').trim(),
+                url: `${xt.host}/live/${encodeURIComponent(xt.user)}/${encodeURIComponent(xt.pass)}/${s.stream_id}.${xt.fmt}`,
+                logo: (s.stream_icon || '').startsWith('http') ? s.stream_icon : '',
+                group: catsMap[String(s.category_id)] || 'عام'
+              }));
+            }
+          } catch {}
+        }
+        if (!list.length) {
+          const res = await fetch(url);
+          if (!res.ok) throw new Error('فشل فتح الرابط (تأكد من CORS أو صلاحية الرابط).');
+          list = parseM3u(await res.text());
+        }
+        if (!list.length) throw new Error('القائمة فارغة.');
+        state.playlistUrl = url;
+        state.expDate = exp;
+        state.channels = list;
+        state.cat = '__ALL__';
+        localStorage.setItem('roi_playlist_url', url);
+        localStorage.setItem('roi_exp_date', exp);
+        try { localStorage.setItem('roi_channels_cache', JSON.stringify(list.slice(0, 1500))); } catch {}
+        updateExpPill();
+        renderChannels();
+        if (pMsg) pMsg.innerHTML = `<span class="ok">تم تحميل ${list.length} قناة بنجاح.</span>`;
+      } catch (e) {
+        status.textContent = '';
+        if (pMsg) pMsg.innerHTML = `<span class="err">${e.message || 'تعذّر التحميل.'}</span>`;
+      }
+    }
+
+    function saveAndLoadPlaylist() {
+      const url = document.getElementById('playlistInput').value.trim();
+      if (!url) return;
+      loadPlaylist(url);
+    }
+    function refreshChannels() {
+      if (state.playlistUrl) loadPlaylist(state.playlistUrl);
+      else switchTab('settings');
+    }
+    function clearPlaylist() {
+      state.playlistUrl = '';
+      state.expDate = '';
+      state.channels = [];
+      localStorage.removeItem('roi_playlist_url');
+      localStorage.removeItem('roi_exp_date');
+      localStorage.removeItem('roi_channels_cache');
+      document.getElementById('playlistInput').value = '';
+      updateExpPill();
+      renderChannels();
+    }
+
+    function toggleFav(url, ev) {
+      ev.stopPropagation();
+      if (state.favs.has(url)) state.favs.delete(url);
+      else state.favs.add(url);
+      localStorage.setItem('roi_favs', JSON.stringify([...state.favs]));
+      renderChannels();
+    }
+
+    function renderChannels() {
+      const grid = document.getElementById('channelsGrid');
+      const chips = document.getElementById('catChips');
+      const status = document.getElementById('channelsStatus');
+      if (!state.channels.length) {
+        chips.innerHTML = '';
+        status.textContent = '';
+        grid.innerHTML = `<div class="empty" style="grid-column:1/-1;">
+          ما فيه قنوات محفوظة بعد.<br/>
+          روح لتبويب <strong>الحساب</strong> وسجّل دخولك أو الصق رابط القائمة.
+        </div>`;
+        return;
+      }
+      const groups = [...new Set(state.channels.map(c => c.group || 'عام'))];
+      const chipList = [
+        { id: '__ALL__', label: `الكل (${state.channels.length})` },
+        { id: '__FAVS__', label: `المفضلة (${state.favs.size})` },
+        ...groups.map(g => ({ id: g, label: g }))
+      ];
+      chips.innerHTML = chipList.map(c => `
+        <button class="chip ${state.cat === c.id ? 'active' : ''}" onclick="state.cat=${JSON.stringify(c.id)};renderChannels();">${c.label}</button>
+      `).join('');
+
+      const q = normalizeAr(document.getElementById('searchInput').value);
+      const filtered = state.channels.filter(c => {
+        if (state.cat === '__FAVS__' && !state.favs.has(c.url)) return false;
+        if (state.cat !== '__ALL__' && state.cat !== '__FAVS__' && c.group !== state.cat) return false;
+        if (q && !normalizeAr(c.name).includes(q) && !normalizeAr(c.group).includes(q)) return false;
+        return true;
+      });
+      status.textContent = `${filtered.length} قناة`;
+      grid.innerHTML = filtered.slice(0, 300).map(c => `
+        <div class="ch-card" onclick='playChannel(${JSON.stringify(c.url)}, ${JSON.stringify(c.name)})'>
+          <button class="fav-btn ${state.favs.has(c.url) ? 'on' : ''}" onclick='toggleFav(${JSON.stringify(c.url)}, event)'>★</button>
+          ${c.logo ? `<img class="ch-logo" src="${c.logo}" loading="lazy" onerror="this.style.display='none'" />` : `<div class="ch-logo" style="display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:20px;">📺</div>`}
+          <div class="ch-name">${c.name}</div>
+          <div class="ch-group">${c.group || 'عام'}</div>
+        </div>
+      `).join('');
+    }
+
+    function playChannel(url, name) {
+      if (state.player === 'builtin') openBuiltin(url, name);
+      else launchExternal(state.player, url);
+    }
+
+    // Supabase Auth
+    function updateAuthUI() {
+      const logged = !!state.token;
+      document.getElementById('authForm').style.display = logged ? 'none' : 'block';
+      document.getElementById('authLogged').style.display = logged ? 'block' : 'none';
+      document.getElementById('authState').textContent = logged ? `مسجل دخول: ${state.email}` : 'غير مسجل دخول';
+    }
+    async function signIn() {
+      const email = document.getElementById('emailInput').value.trim();
+      const password = document.getElementById('passInput').value;
+      const msg = document.getElementById('authMsg');
+      msg.innerHTML = '<span class="muted">جاري الدخول...</span>';
+      try {
+        const res = await fetch(`${SB_URL}/auth/v1/token?grant_type=password`, {
+          method: 'POST',
+          headers: { 'apikey': SB_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error_description || data.msg || 'بيانات الدخول غير صحيحة.');
+        state.token = data.access_token;
+        state.email = data.user?.email || email;
+        localStorage.setItem('roi_sb_token', state.token);
+        localStorage.setItem('roi_sb_email', state.email);
+        msg.innerHTML = '<span class="ok">تم تسجيل الدخول بنجاح.</span>';
+        updateAuthUI();
+        syncFromSupabase();
+      } catch (e) {
+        msg.innerHTML = `<span class="err">${e.message}</span>`;
+      }
+    }
+    async function signUp() {
+      const email = document.getElementById('emailInput').value.trim();
+      const password = document.getElementById('passInput').value;
+      const msg = document.getElementById('authMsg');
+      msg.innerHTML = '<span class="muted">جاري إنشاء الحساب...</span>';
+      try {
+        const res = await fetch(`${SB_URL}/auth/v1/signup`, {
+          method: 'POST',
+          headers: { 'apikey': SB_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.msg || data.error_description || 'تعذّر إنشاء الحساب.');
+        msg.innerHTML = '<span class="ok">تم إنشاء الحساب — سجّل دخولك الآن.</span>';
+      } catch (e) {
+        msg.innerHTML = `<span class="err">${e.message}</span>`;
+      }
+    }
+    function signOut() {
+      state.token = ''; state.email = '';
+      localStorage.removeItem('roi_sb_token');
+      localStorage.removeItem('roi_sb_email');
+      updateAuthUI();
+    }
+    async function syncFromSupabase() {
+      if (!state.token) return;
+      const msg = document.getElementById('authMsg');
+      try {
+        const res = await fetch(`${SB_URL}/rest/v1/roi_profile_iptv?select=m3u_url,profile_index&order=profile_index.asc&limit=1`, {
+          headers: { 'apikey': SB_KEY, 'Authorization': `Bearer ${state.token}` }
+        });
+        if (!res.ok) throw new Error('تعذّرت المزامنة.');
+        const rows = await res.json();
+        const url = rows?.[0]?.m3u_url || '';
+        if (url) {
+          document.getElementById('playlistInput').value = url;
+          msg.innerHTML = '<span class="ok">تمت مزامنة رابط القنوات من حسابك.</span>';
+          loadPlaylist(url);
+        } else {
+          msg.innerHTML = '<span class="muted">ما فيه رابط IPTV محفوظ لهذا الحساب بعد.</span>';
+        }
+      } catch (e) {
+        msg.innerHTML = `<span class="err">${e.message}</span>`;
+      }
+    }
+
+    // Boot
+    document.getElementById('playlistInput').value = state.playlistUrl;
+    updateExpPill();
+    renderPlayers();
+    renderChannels();
+    updateAuthUI();
+  </script>
+</body>
+</html>
