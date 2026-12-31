@@ -111,6 +111,7 @@ private const val K_CACHE = "m3u_cache"
 private const val K_FMT = "stream_fmt"
 private const val K_FAVS = "roi_iptv_favs"
 private const val K_RECENTS = "roi_iptv_recents"
+private const val K_EXP_DATE = "roi_iptv_exp_date"
 private const val DEF_SB = "https://sxkxcxaxlotkuqysndll.supabase.co"
 private const val PORTAL = "https://roiitv.github.io/NuvioTV/iptv.html"
 
@@ -161,6 +162,15 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
     var err by remember(prefsName) { mutableStateOf<String?>(null) }
     var showSetup by remember(prefsName) { mutableStateOf(savedUrl.isBlank()) }
     var streamFmt by remember(prefsName) { mutableStateOf(prefs.getString(K_FMT, "m3u8").orEmpty().ifBlank { "m3u8" }) }
+    var expDateText by remember(prefsName) { mutableStateOf(prefs.getString(K_EXP_DATE, "").orEmpty()) }
+    var clockText by remember { mutableStateOf(formatLocalClock12h()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            clockText = formatLocalClock12h()
+            delay(15_000L)
+        }
+    }
 
     var favUrls by remember(prefsName) { mutableStateOf(loadSet(prefs, K_FAVS).toSet()) }
     var recentUrls by remember(prefsName) { mutableStateOf(loadSet(prefs, K_RECENTS)) }
@@ -435,18 +445,26 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                         parsed to toM3uCache(parsed)
                     }
                     if (list.isEmpty()) error("القائمة فارغة أو الرابط غير صالح.")
+                    val fetchedExp = if (xt != null) {
+                        runCatching { fetchXtreamExpDate(xt.host, xt.user, xt.pass) }.getOrNull().orEmpty()
+                    } else {
+                        ""
+                    }
                     runCatching { cacheFile.writeText(cacheRaw) }
-                    prefs.edit().putString(K_URL, u).remove(K_CACHE).apply()
-                    list
+                    val editor = prefs.edit().putString(K_URL, u).remove(K_CACHE)
+                    if (fetchedExp.isNotBlank()) editor.putString(K_EXP_DATE, fetchedExp) else editor.remove(K_EXP_DATE)
+                    editor.apply()
+                    list to fetchedExp
                 }
             }
             loading = false
-            res.onSuccess { list ->
+            res.onSuccess { (list, fetchedExp) ->
                 val newFmt = parseXtreamParams(extractRoiCats(u).first)?.fourth
                 if (newFmt != null) {
                     streamFmt = newFmt
                     prefs.edit().putString(K_FMT, newFmt).apply()
                 }
+                expDateText = fetchedExp
                 savedUrl = u
                 channels = list
                 selectedCat = CAT_ALL
@@ -507,7 +525,20 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                 }
             }
         }
-        if (savedUrl.isNotBlank() && channels.isEmpty()) load(savedUrl)
+        if (savedUrl.isNotBlank() && channels.isEmpty()) {
+            load(savedUrl)
+        } else if (savedUrl.isNotBlank() && expDateText.isBlank()) {
+            val xt = parseXtreamParams(extractRoiCats(savedUrl).first)
+            if (xt != null) {
+                val fetchedExp = withContext(Dispatchers.IO) {
+                    runCatching { fetchXtreamExpDate(xt.host, xt.user, xt.pass) }.getOrNull().orEmpty()
+                }
+                if (fetchedExp.isNotBlank()) {
+                    expDateText = fetchedExp
+                    prefs.edit().putString(K_EXP_DATE, fetchedExp).apply()
+                }
+            }
+        }
     }
 
     LaunchedEffect(showSetup, qrNonce) {
@@ -674,13 +705,50 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     BrandWordmark()
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("بث مباشر", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text(
-                            if (channels.isNotEmpty()) "${filtered.size} قناة" else "ربط بالباركود فقط",
-                            color = Muted,
-                            fontSize = 12.sp
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                if (channels.isNotEmpty()) "${filtered.size} قناة" else "ربط بالباركود فقط",
+                                color = Muted,
+                                fontSize = 12.sp
+                            )
+                            if (!showSetup && expDateText.isNotBlank()) {
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(RowBg)
+                                        .border(1.dp, BorderSub, RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        "انتهاء الاشتراك: $expDateText",
+                                        color = Lav,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(RowBg)
+                                    .border(1.dp, BorderSub, RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    clockText,
+                                    color = Ring,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
                     if (!showSetup && channels.isNotEmpty()) {
                         Spacer(Modifier.width(8.dp))
@@ -717,6 +785,7 @@ fun RoiIptvScreen(onPlayChannel: (String, String, String?) -> Unit, onClose: () 
                         runCatching { cacheFile.delete() }
                         prefs.edit().clear().apply()
                         savedUrl = ""
+                        expDateText = ""
                         channels = emptyList()
                         favUrls = emptySet()
                         recentUrls = emptyList()
@@ -1800,4 +1869,32 @@ private fun resolveAddonStreamUrl(streamEndpoint: String, preferredFmt: String):
     if (urls.isEmpty()) error("لا يوجد رابط بث متاح لهذه القناة.")
         val match = urls.firstOrNull { it.substringBefore("?").endsWith(".$preferredFmt", ignoreCase = true) }
     return match ?: urls.first()
+}
+
+
+private fun formatLocalClock12h(): String {
+    val tz = java.util.TimeZone.getDefault()
+    val cal = java.util.Calendar.getInstance(tz)
+    val sdf = java.text.SimpleDateFormat("h:mm", java.util.Locale.US)
+    sdf.timeZone = tz
+    val period = if (cal.get(java.util.Calendar.AM_PM) == java.util.Calendar.AM) "ص" else "م"
+    return "${sdf.format(cal.time)} $period"
+}
+
+private fun formatExpDate(raw: String?): String {
+    val cleaned = raw?.trim().orEmpty()
+    if (cleaned.isBlank() || cleaned.equals("null", ignoreCase = true) || cleaned == "0") return ""
+    val epochSec = cleaned.toLongOrNull() ?: return ""
+    if (epochSec <= 0L) return ""
+    val sdf = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.US)
+    sdf.timeZone = java.util.TimeZone.getDefault()
+    return sdf.format(java.util.Date(epochSec * 1000L))
+}
+
+private fun fetchXtreamExpDate(host: String, user: String, pass: String): String {
+    val eu = URLEncoder.encode(user, "UTF-8")
+    val ep = URLEncoder.encode(pass, "UTF-8")
+    val raw = fetchText("$host/player_api.php?username=$eu&password=$ep")
+    val userInfo = JSONObject(raw).optJSONObject("user_info") ?: return ""
+    return formatExpDate(userInfo.optString("exp_date"))
 }
