@@ -3505,13 +3505,23 @@ private fun MetaDetailsContent(
             )
         }
 
-        RoiFloatingPosterCard(
-            posterUrl = roiEffectivePoster,
-            onClick = { showArtworkPicker = true },
+        val showRoiFloatingPoster = !showArtworkPicker &&
+            !isTrailerPlaying &&
+            listState.firstVisibleItemIndex == 0 &&
+            listState.firstVisibleItemScrollOffset < 100
+        AnimatedVisibility(
+            visible = showRoiFloatingPoster,
+            enter = fadeIn(animationSpec = tween(180)),
+            exit = fadeOut(animationSpec = tween(140)),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 40.dp, bottom = 36.dp)
-        )
+        ) {
+            RoiFloatingPosterCard(
+                posterUrl = roiEffectivePoster,
+                onClick = { showArtworkPicker = true }
+            )
+        }
 
         if (showArtworkPicker) {
             RoiArtworkPickerDialog(
@@ -3521,7 +3531,10 @@ private fun MetaDetailsContent(
                 defaultBackdrop = meta.backdropUrl,
                 currentArtwork = roiArtwork,
                 onArtworkChanged = { roiArtwork = it },
-                onDismiss = { showArtworkPicker = false }
+                onDismiss = {
+                    showArtworkPicker = false
+                    heroPlayButtonFocusRequester.requestFocusAfterFrames()
+                }
             )
         }
 
@@ -4039,12 +4052,14 @@ private fun PeopleSectionTabButton(
         Text(
             text = label,
             style = MaterialTheme.typography.titleLarge,
-                        color = when {
+            color = when {
                 isFocused -> NuvioTheme.colors.TextPrimary
                 selected -> NuvioTheme.colors.TextPrimary.copy(alpha = 0.92f)
                 else -> NuvioTheme.colors.TextPrimary.copy(alpha = 0.55f)
             },
             modifier = Modifier.padding(horizontal = NuvioTheme.spacing.xxs, vertical = NuvioTheme.spacing.xxs)
-        )
+               )
     }
 }
+ 
+    
