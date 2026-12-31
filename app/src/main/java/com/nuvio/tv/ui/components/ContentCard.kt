@@ -267,14 +267,18 @@ fun ContentCard(
             !alwaysBackdropWithLogo &&
             !item.landscapePoster.isNullOrBlank()
 
+        val roiArtVersion = RoiArtworkPrefs.version.intValue
+        val roiCustomArt = remember(item.id, roiArtVersion) {
+            RoiArtworkPrefs.load(context, item.id)
+        }
         val imageUrl = if (globalLandscape) {
-            effectiveLandscapePoster ?: item.background ?: item.poster
+            roiCustomArt.backdropUrl ?: effectiveLandscapePoster ?: item.background ?: roiCustomArt.posterUrl ?: item.poster
         } else if (useLandscapeAsExpanded) {
-            item.landscapePoster
+            roiCustomArt.backdropUrl ?: item.landscapePoster
         } else if (effectiveExpandEnabled && isBackdropExpanded) {
-            item.backdropUrl ?: item.poster
+            roiCustomArt.backdropUrl ?: item.backdropUrl ?: roiCustomArt.posterUrl ?: item.poster
         } else {
-            item.poster
+            roiCustomArt.posterUrl ?: item.poster
         }
         val revalidationKey = com.nuvio.tv.core.image.rememberImageRevalidationKey(imageUrl)
         val imageModel = remember(imageUrl, requestWidthPx, requestHeightPx, revalidationKey) {
