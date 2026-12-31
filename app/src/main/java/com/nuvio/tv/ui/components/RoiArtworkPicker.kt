@@ -71,6 +71,7 @@ data class RoiCustomArtwork(
 
 object RoiArtworkPrefs {
     private const val PREFS_NAME = "roi_custom_artwork"
+    val version = mutableIntStateOf(0)
 
     fun load(context: Context, metaId: String): RoiCustomArtwork {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -90,6 +91,7 @@ object RoiArtworkPrefs {
             if (artwork.backdropUrl.isNullOrBlank()) remove("backdrop_$metaId")
             else putString("backdrop_$metaId", artwork.backdropUrl)
         }.apply()
+        version.intValue += 1
     }
 
     fun clear(context: Context, metaId: String) {
@@ -98,6 +100,7 @@ object RoiArtworkPrefs {
             .remove("poster_$metaId")
             .remove("backdrop_$metaId")
             .apply()
+        version.intValue += 1
     }
 }
 
@@ -209,7 +212,7 @@ fun RoiFloatingPosterCard(
             .clip(shape)
             .border(
                 width = 1.5.dp,
-                color = Color(0xFFD8B4FE).copy(alpha = 0.7f),
+                color = Color(0xE60A0A0E),
                 shape = shape
             )
             .clickable(onClick = onClick)
@@ -460,7 +463,7 @@ fun RoiArtworkPickerDialog(
                                     .width(122.dp)
                                     .aspectRatio(0.67f)
                                     .clip(cardShape)
-                                    .border(1.5.dp, Color(0xFFD8B4FE).copy(alpha = 0.75f), cardShape)
+                                    .border(1.5.dp, Color(0xE60A0A0E), cardShape)
                             ) {
                                 AsyncImage(
                                     model = ImageRequest.Builder(context)
