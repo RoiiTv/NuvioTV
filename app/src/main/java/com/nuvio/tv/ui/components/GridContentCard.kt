@@ -202,10 +202,14 @@ fun GridContentCard(
                 val bgPainter = remember(bgCardColor) { androidx.compose.ui.graphics.painter.ColorPainter(bgCardColor) }
                 val alwaysBackdropWithLogo = LocalAlwaysBackdropWithLogo.current
                 val effectiveLandscapePoster = if (globalLandscape && alwaysBackdropWithLogo) null else item.landscapePoster
+                val roiArtVersion = RoiArtworkPrefs.version.intValue
+                val roiCustomArt = remember(item.id, item.name, roiArtVersion) {
+                    RoiArtworkPrefs.load(context, item.id, item.name)
+                }
                 val effectiveImageUrl = if (globalLandscape) {
-                    effectiveLandscapePoster ?: item.background ?: item.poster
+                    roiCustomArt.backdropUrl ?: effectiveLandscapePoster ?: item.background ?: roiCustomArt.posterUrl ?: item.poster
                 } else {
-                    item.poster
+                    roiCustomArt.posterUrl ?: item.poster
                 }
                 val revalidationKey = com.nuvio.tv.core.image.rememberImageRevalidationKey(effectiveImageUrl)
                 val imageModel = remember(effectiveImageUrl, requestWidthPx, requestHeightPx, revalidationKey) {
