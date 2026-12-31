@@ -1604,8 +1604,8 @@ private fun MetaDetailsContent(
     var showRatingDialog by rememberSaveable(meta.id) { mutableStateOf(false) }
     var showArtworkPicker by rememberSaveable(meta.id) { mutableStateOf(false) }
     val roiArtworkContext = LocalContext.current
-    var roiArtwork by remember(meta.id) {
-        mutableStateOf(RoiArtworkPrefs.load(roiArtworkContext, meta.id))
+    var roiArtwork by remember(meta.id, meta.name) {
+        mutableStateOf(RoiArtworkPrefs.load(roiArtworkContext, meta.id, meta.name))
     }
     val roiEffectivePoster = roiArtwork.posterUrl ?: meta.poster
     val titleRatingMedia = remember(meta) { meta.ratingReference() }
@@ -3528,6 +3528,7 @@ private fun MetaDetailsContent(
             RoiArtworkPickerDialog(
                 metaId = meta.id,
                 isSeries = isSeries,
+                metaName = meta.name,
                 defaultPoster = meta.poster,
                 defaultBackdrop = meta.backdropUrl,
                 currentArtwork = roiArtwork,
