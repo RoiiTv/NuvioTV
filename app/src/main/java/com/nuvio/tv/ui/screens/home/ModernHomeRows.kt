@@ -1215,10 +1215,20 @@ private fun ModernCarouselCard(
     } else {
         item.imageUrl ?: item.heroPreview.poster ?: item.heroPreview.backdrop
     }
+    val roiMeta = item.metaPreview
+    val roiArtVersion = com.nuvio.tv.ui.components.RoiArtworkPrefs.version.intValue
+    val roiCustomArt = remember(roiMeta?.id, roiMeta?.name, roiArtVersion) {
+        if (roiMeta != null) {
+            com.nuvio.tv.ui.components.RoiArtworkPrefs.load(context, roiMeta.id, roiMeta.name)
+        } else {
+            com.nuvio.tv.ui.components.RoiCustomArtwork()
+        }
+    }
     val imageUrl = when {
-        payload == null -> baseImageUrl
-        !payload.focusGifEnabled -> baseImageUrl
-        else -> baseImageUrl
+        isCollectionFolder -> baseImageUrl
+        focusedPosterBackdropExpandEnabled && isBackdropExpanded -> roiCustomArt.backdropUrl ?: baseImageUrl
+        useLandscapeOverlayTreatment -> roiCustomArt.backdropUrl ?: baseImageUrl
+        else -> roiCustomArt.posterUrl ?: baseImageUrl
     }
     // GIF overlay: shown on top of the base image only when focused and loaded
     val focusGifUrl = when {
