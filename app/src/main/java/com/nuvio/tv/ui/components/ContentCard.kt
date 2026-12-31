@@ -268,8 +268,8 @@ fun ContentCard(
             !item.landscapePoster.isNullOrBlank()
 
         val roiArtVersion = RoiArtworkPrefs.version.intValue
-        val roiCustomArt = remember(item.id, roiArtVersion) {
-            RoiArtworkPrefs.load(context, item.id)
+        val roiCustomArt = remember(item.id, item.name, roiArtVersion) {
+            RoiArtworkPrefs.load(context, item.id, item.name)
         }
         val imageUrl = if (globalLandscape) {
             roiCustomArt.backdropUrl ?: effectiveLandscapePoster ?: item.background ?: roiCustomArt.posterUrl ?: item.poster
